@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PostPostTrainBench: Games v0.1 — Checkers</title>
-<meta name="description" content="Can a frontier LLM teach Meta’s Muse Glimmer 1.5 (30B) to play checkers? PostPostTrainBench: Games v0.1 gives each teacher eight H100 GPU-hours and tests the student against Cake.">
+<meta name="description" content="Can a frontier LLM teach Muse Glimmer 1.5 to play checkers in 8 H100 GPU-hours while preserving its general capabilities? We test play against Cake and track GSM8K and IFEval.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f8f7f2'/%3E%3Cpath d='M0 0h16v16H0zM16 16h16v16H16z' fill='%231a2a27'/%3E%3Ccircle cx='24' cy='8' r='7' fill='%23e04926'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#172a27;--soft:#4e605c;--paper:#f8f7f2;--line:#cdd2ca;--red:#c13d20}
@@ -45,8 +45,11 @@ p{color:var(--soft);max-width:45ch;text-wrap:pretty}
 #results{border-top:1.5px solid var(--ink);padding-top:30px}
 h2{font-size:clamp(27px,2.4vw,36px);line-height:1.18;letter-spacing:-.05em;font-weight:600}
 #results p{margin:11px 0 21px;max-width:68ch;font-size:16px}
-#match-format a{color:var(--red);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
-#match-format a:hover{color:var(--ink)}
+#match-format a,#retention a{color:var(--red);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+#match-format a:hover,#retention a:hover{color:var(--ink)}
+#retention{display:grid;grid-template-columns:31% 1fr;align-items:baseline;gap:14px;padding:25px 0 27px;border-bottom:1px solid var(--line)}
+#retention h2{font-size:clamp(20px,1.8vw,25px);letter-spacing:-.035em}
+#retention p{font-size:16px;max-width:79ch}
 .depth{white-space:nowrap;font:.91em ui-monospace,"SFMono-Regular",Consolas,monospace}
 table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
 th,td{padding:16px 14px;border-bottom:1px solid var(--line)}
@@ -70,6 +73,7 @@ header{height:auto;flex-wrap:wrap;padding-top:22px;row-gap:12px}
 body{width:90%}
 .hero{grid-template-columns:54% 46%}
 .hero p{max-width:34ch}
+#retention{grid-template-columns:1fr;gap:8px;padding:21px 0}
 th,td{padding:14px 6px}
 tbody th,td{font-size:15px}
 }
@@ -91,6 +95,7 @@ h1{font-size:clamp(36px,10.4vw,55px);margin:14px 0 17px}
 .board{width:min(87%,360px);margin:24px auto 0}
 #results{padding-top:21px}
 #results p{font-size:15px;margin-bottom:12px}
+#retention p{font-size:15px}
 th,td{padding:14px 0}
 th:first-child{width:55%}
 thead th{font-size:10.5px}
@@ -136,7 +141,7 @@ footer{font-size:10px}
   <div>
     <div class="kicker">Task 01 &nbsp;/&nbsp; Checkers</div>
     <h1 id="question">Can one model<br>teach another to<br><em>play checkers?</em></h1>
-    <p>Each frontier LLM gets <span style="white-space:nowrap">8 H100 GPU-hours</span> to teach a new skill to Meta’s <a class="student" href="https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B">Muse Glimmer 1.5 (30B)</a>, a post-trained, open-weight model.</p>
+    <p>The student is Meta’s <a class="student" href="https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B">Muse Glimmer 1.5 (30B)</a>, a post-trained, open-weight model. Each frontier LLM gets <span style="white-space:nowrap">8 H100 GPU-hours</span> to teach it checkers while preserving its general capabilities.</p>
   </div>
   <svg class="board" viewBox="0 0 680 470" role="img" aria-label="A checkers board with red and ivory pieces in the starting position">
     <defs>
@@ -203,6 +208,10 @@ footer{font-size:10px}
       </tr>
     </tbody>
   </table>
+</section>
+<section id="retention" aria-labelledby="retention-title">
+  <h2 id="retention-title">General capabilities</h2>
+  <p>Before and after training, we measure how often Glimmer solves math problems correctly on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and follows every instruction in a prompt on <a href="https://arxiv.org/abs/2311.07911">IFEval</a>.</p>
 </section>
 </main>
 <footer><span>PostPostTrainBench: Games v0.1</span><a href="#top">Back to top ↑</a></footer>
