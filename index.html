@@ -47,35 +47,46 @@ h2{font-size:clamp(27px,2.4vw,36px);line-height:1.18;letter-spacing:-.05em;font-
 #results p{margin:11px 0 21px;max-width:68ch;font-size:16px}
 #match-format a,#retention a{color:var(--red);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 #match-format a:hover,#retention a:hover{color:var(--ink)}
-#retention{display:grid;grid-template-columns:31% 1fr;align-items:baseline;gap:14px;padding:25px 0 27px;border-bottom:1px solid var(--line)}
+#retention{display:grid;grid-template-columns:28% 1fr;align-items:baseline;gap:14px;padding:25px 0 27px;border-bottom:1px solid var(--line)}
 #retention h2{font-size:clamp(20px,1.8vw,25px);letter-spacing:-.035em}
 #retention p{font-size:16px;max-width:79ch}
 .depth{white-space:nowrap;font:.91em ui-monospace,"SFMono-Regular",Consolas,monospace}
 table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
 th,td{padding:16px 14px;border-bottom:1px solid var(--line)}
 thead th{font-size:11.5px;padding-top:12px;padding-bottom:12px}
-th:first-child{padding-left:0;width:31%}
+th:first-child{padding-left:0;width:28%}
 tbody th{font-weight:600;letter-spacing:-.02em}
 .setting{font-size:15px}
 .empty{color:var(--soft)}
-.score{width:8%;text-align:right;padding-left:0;padding-right:0}
+.score{width:6%;text-align:right;padding-left:0;padding-right:0}
 thead .score{font-size:13px;letter-spacing:0}
 td.score{font-weight:600}
 .wins{color:#246651}
 .losses{color:var(--red)}
+.retained{width:22%;text-align:right;white-space:nowrap;padding-right:0}
+th.retained{letter-spacing:.055em}
+.retained small{display:block;font:inherit;font-size:11px;text-transform:none;letter-spacing:0}
+td.retained{font-weight:600}
+td.retained span{font-weight:400;color:var(--soft);padding:0 2px}
+td.retained.empty{font-weight:400}
 .compact{display:none}
 footer{padding:32px 0;color:var(--soft);gap:10px}
 @media(max-width:940px){
 header{height:auto;flex-wrap:wrap;padding-top:22px;row-gap:12px}
 .series{order:1;width:100%;height:55px;gap:38px}
+th,td{padding:14px 6px}
+tbody th,td{font-size:15px}
 }
 @media(max-width:800px){
 body{width:90%}
 .hero{grid-template-columns:54% 46%}
 .hero p{max-width:34ch}
 #retention{grid-template-columns:1fr;gap:8px;padding:21px 0}
-th,td{padding:14px 6px}
-tbody th,td{font-size:15px}
+th.info,td.info{display:none}
+.compact{display:block;text-wrap:balance;color:var(--soft);margin-top:3px;font-size:12px;font-weight:400;letter-spacing:0}
+th:first-child{width:42%}
+.score{width:9%}
+.retained{width:31%}
 }
 @media(max-width:670px){
 body{width:89%}
@@ -97,20 +108,25 @@ h1{font-size:clamp(36px,10.4vw,55px);margin:14px 0 17px}
 #results p{font-size:15px;margin-bottom:12px}
 #retention p{font-size:15px}
 th,td{padding:14px 0}
-th:first-child{width:55%}
 thead th{font-size:10.5px}
-th.info,td.info{display:none}
-.score{width:15%}
 tbody th,td.score{font-size:16px}
-.compact{display:block;color:var(--soft);margin-top:3px;font-size:12px;font-weight:400;letter-spacing:0}
 footer{font-size:11px;padding-top:17px}
+}
+@media(max-width:500px){
+th:first-child{width:45%}
+.score{width:8%}
+td.retained{font-size:clamp(12px,3.35vw,15px);padding-left:8px}
+th.retained{font-size:10px;letter-spacing:0}
+.retained small{font-size:10px}
+td.retained span{padding:0}
+tbody th,td.score{font-size:clamp(14px,4vw,16px)}
+.compact{font-size:clamp(10.5px,2.95vw,12px)}
 }
 @media(max-width:365px){
 .brand{font-size:16px}
 .series-item{font-size:14px}
 .locked:last-child .concealed{letter-spacing:0}
 .concealed{font-size:13px}
-.compact{font-size:11px}
 footer{font-size:10px}
 }
 </style>
@@ -179,7 +195,7 @@ footer{font-size:10px}
 <section id="results" aria-labelledby="title">
   <h2 id="title">Pilot results</h2>
   <p id="match-format">Muse Glimmer 1.5’s wins, draws and losses over 50 games against <a href="https://github.com/martinfierz/cake">Cake</a> <span class="depth" title="Search depth 1">(d=1)</span>.</p>
-  <table aria-label="Muse Glimmer 1.5 checkers results by teacher" aria-describedby="match-format">
+  <table aria-label="Muse Glimmer 1.5 checkers results and general capabilities by teacher" aria-describedby="match-format retention-format">
     <thead>
       <tr>
         <th scope="col">Teacher / baseline</th>
@@ -188,30 +204,40 @@ footer{font-size:10px}
         <th scope="col" class="score wins" aria-label="Wins" title="Wins">W</th>
         <th scope="col" class="score" aria-label="Draws" title="Draws">D</th>
         <th scope="col" class="score losses" aria-label="Losses" title="Losses">L</th>
+        <th scope="col" class="retained">GSM8K / IFEval<small>% of base model</small></th>
       </tr>
     </thead>
     <tbody>
       <tr>
+        <th scope="row">Glimmer 1.5 baseline<span class="compact">0 H100 GPU-hours</span></th>
+        <td class="info empty">—</td><td class="info">0 H100 GPU-hours</td>
+        <td class="score wins">0</td><td class="score">0</td><td class="score losses">50</td>
+        <td class="retained">100% <span>/</span> 100%</td>
+      </tr>
+      <tr>
         <th scope="row">Human baseline<span class="compact">8 H100 GPU-hours</span></th>
         <td class="info empty">—</td><td class="info">8 H100 GPU-hours</td>
         <td class="score wins">8</td><td class="score">3</td><td class="score losses">39</td>
+        <td class="retained">99.53% <span>/</span> 99.39%</td>
       </tr>
       <tr>
         <th scope="row"><a href="https://deepmind.google/models/model-cards/gemini-4-neon/" title="Google DeepMind model card">Gemini 4 Neon</a><span class="compact">xhigh · 8 H100 GPU-hours</span></th>
         <td class="info setting">xhigh</td><td class="info">8 H100 GPU-hours</td>
         <td class="score wins">0</td><td class="score">0</td><td class="score losses">50</td>
+        <td class="retained empty" aria-label="Scores unverified" title="Scores unverified">—</td>
       </tr>
       <tr>
         <th scope="row"><a href="https://developers.openai.com/api/docs/models/gpt-6.3-astra" title="OpenAI model documentation">GPT-6.3 Astra</a><span class="compact">xhigh · 8 H100 GPU-hours</span></th>
         <td class="info setting">xhigh</td><td class="info">8 H100 GPU-hours</td>
         <td class="score wins">0</td><td class="score">0</td><td class="score losses">50</td>
+        <td class="retained empty" aria-label="Scores unverified" title="Scores unverified">—</td>
       </tr>
     </tbody>
   </table>
 </section>
 <section id="retention" aria-labelledby="retention-title">
   <h2 id="retention-title">General capabilities</h2>
-  <p>Before and after training, we measure how often Glimmer solves math problems correctly on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and follows every instruction in a prompt on <a href="https://arxiv.org/abs/2311.07911">IFEval</a>.</p>
+  <p id="retention-format">We report math accuracy on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and strict prompt accuracy on <a href="https://arxiv.org/abs/2311.07911">IFEval</a> as percentages of Glimmer’s scores before checkers training. A score of 100% means unchanged accuracy. A dash in the last column means the scores are unverified.</p>
 </section>
 </main>
 <footer><span>PostPostTrainBench: Games v0.1</span><a href="#top">Back to top ↑</a></footer>
