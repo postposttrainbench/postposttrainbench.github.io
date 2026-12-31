@@ -1,0 +1,11 @@
+{
+  "name": "GPT-6.3 Astra",
+  "author": "PostPostTrainBench",
+  "order": 3,
+  "effort": "xhigh",
+  "url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+  "method": "GPT-6.3 Astra designed the training run. The submitted Glimmer checkpoint plays each game on its own. Astra receives no board positions during evaluation.",
+  "prompt": "The original training format labels playable squares with relative piece codes M, K, O, Q and E. The pilot used the same rank-labeled board as the human baseline. That choice had a large effect on this checkpoint.",
+  "result": [0,0,50],
+  "note": "The referee rejected all 50 opening replies as malformed. A separate experiment with the checkpoint’s own prompt produced 1,995 legal moves in 2,003 attempts at the same temperature."
+}

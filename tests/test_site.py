@@ -1,0 +1,171 @@
+"""Exercise the same links, source files and build used by contributors and Pages."""
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+EDITOR = 'https://github.com/postposttrainbench/postposttrainbench.github.io/new/main?'
+CHECKERS = 'content/tasks/games/checkers'
+SOLUTION = CHECKERS + '/solutions/my-solution.json'
+
+
+class Page(HTMLParser):
+    def __init__(self, path):
+        super().__init__()
+        self.ids = set()
+        self.urls = []
+        self.files = {}
+        self.feed(path.read_text(encoding='utf-8'))
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if 'id' in attrs:
+            self.ids.add(attrs['id'])
+        for key in ('href', 'src'):
+            if key not in attrs:
+                continue
+            url = attrs[key]
+            self.urls.append(url)
+            if url.startswith(EDITOR):
+                params = parse_qs(urlsplit(url).query, strict_parsing=True)
+                self.files[params['filename'][0]] = params['value'][0]
+
+
+def build(root, out):
+    return subprocess.run([sys.executable, '-B', 'build.py', str(out)], cwd=root,
+                          capture_output=True, text=True)
+
+
+def fill(text):
+    return re.sub(r'<[^<>\n]+>', 'Example', text)
+
+
+class TestContributions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.preview = Path(temp.name).resolve() / 'site'
+        result = build(ROOT, cls.preview)
+        if result.returncode:
+            raise AssertionError(result.stderr)
+        cls.files = Page(cls.preview / 'index.html').files
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.site = self.root / 'site'
+        for path in ('build.py', 'checks.py', '.github/pull_request_template.md'):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, self.root / path)
+        for directory in ('assets', 'content', 'templates'):
+            shutil.copytree(ROOT / directory, self.root / directory)
+
+    def write(self, name, contents):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding='utf-8')
+
+    def solution(self, **fields):
+        data = json.loads(fill(self.files[SOLUTION]))
+        data.update(name='Example run', evidence='https://example.org/evaluation')
+        data.update(fields)
+        self.write(SOLUTION.replace('my-solution', 'example-run'), json.dumps(data))
+
+    def check_build(self, error=None):
+        result = build(self.root, self.site)
+        if error is None:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        else:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+
+    def test_links_and_templates(self):
+        pages = {file: Page(file) for file in self.preview.rglob('*.html')}
+        for path, page in pages.items():
+            self.assertTrue(page.files, path)
+            for url in page.urls:
+                self.assertNotIn('/issues/new', url)
+                parts = urlsplit(url)
+                if parts.scheme:
+                    self.assertEqual(parts.scheme, 'https', url)
+                    continue
+                target = (path.parent / parts.path).resolve() if parts.path else path
+                self.assertTrue(target.is_relative_to(self.preview) and target.is_file(), (path, url))
+                if parts.fragment:
+                    self.assertIn(parts.fragment, pages[target].ids, (path, url))
+        self.assertIn('content/tasks/games/my-task/task.json', self.files)
+        self.assertIn('content/research/my-article.md', self.files)
+        self.assertIn('tasks: games/checkers', self.files['content/research/my-article.md'])
+        solution = json.loads(self.files[SOLUTION])
+        self.assertEqual(solution['result'], dict.fromkeys(['W', 'D', 'L']))
+        self.assertEqual(solution['retained'], dict.fromkeys(['GSM8K', 'IFEval']))
+
+    def test_publish_all_three_contributions(self):
+        name = 'content/tasks/games/my-task/task.json'
+        task = json.loads(fill(self.files[name]))
+        task.update(name='Example task', version='0.7', metrics=['Points'], retention_metrics=['Math'])
+        self.write(name.replace('my-task', 'example-task'), json.dumps(task))
+        self.solution(result={'D': 3, 'L': 38, 'W': 9}, retained={'IFEval': 96, 'GSM8K': 101})
+        article = self.files['content/research/my-article.md'].replace('<Article title>', 'Example study')
+        self.write('content/research/example-study.md', fill(article) + '\n<script>unsafe()</script>')
+        self.check_build()
+        self.assertIn('Example task', (self.site / 'tasks/index.html').read_text())
+        extra = Page(self.site / 'tasks/games/example-task/index.html')
+        new_solution = json.loads(extra.files[SOLUTION.replace('checkers', 'example-task')])
+        self.assertEqual(new_solution['task_version'], '0.7')
+        self.assertEqual(new_solution['result'], {'Points': None})
+        self.assertEqual(new_solution['retained'], {'Math': None})
+        home = (self.site / 'index.html').read_text()
+        self.assertIn('Example study', home)
+        self.assertIn('Example run', home.split('</table>')[0])
+        detail = (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text()
+        self.assertIn('9 / 3 / 38', detail)
+        self.assertIn('101% <span>/</span> 96%', detail)
+        self.assertIn('https://example.org/evaluation', detail)
+        self.assertIn('Example study', (self.site / 'research/index.html').read_text())
+        self.assertIn('&lt;script&gt;', (self.site / 'research/example-study.html').read_text())
+
+    def test_unscored_solution_stays_off_leaderboard(self):
+        self.solution()
+        self.check_build()
+        home = (self.site / 'index.html').read_text()
+        self.assertNotIn('Example run', home.split('</table>')[0])
+        self.assertIn('Example run', home.split('id="solutions"')[1])
+        self.assertIn('Unverified', (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text())
+
+    def test_reject_invalid_submissions(self):
+        for fields, error in [
+            ({'result': {'W': 1, 'D': 0, 'L': 50}}, '50 games'),
+            ({'result': {'W': 1, 'D': None, 'L': 49}}, 'all result values'),
+            ({'result': {'L': 50}}, 'expected result for W, D, L'),
+            ({'retained': {'GSM8K': -1, 'IFEval': 90}}, 'nonnegative'),
+            ({'task_version': 'unrelated'}, 'task_version'),
+            ({'method': ''}, 'provide text for method'),
+            ({'evidence': 'javascript:alert(1)'}, 'HTTPS link'),
+        ]:
+            with self.subTest(fields=fields):
+                self.solution(**fields)
+                self.check_build(error)
+
+    def test_reject_unfinished_or_misplaced_files(self):
+        self.write(SOLUTION, self.files[SOLUTION])
+        self.check_build('rename the placeholder')
+        (self.root / SOLUTION).unlink()
+        self.write('content/research/example.md', self.files['content/research/my-article.md'])
+        self.check_build('replace the template prompt')
+        (self.root / 'content/research/example.md').unlink()
+        self.write('content/solutions/example.json', '{}')
+        self.check_build('unexpected content path')
+
+
+if __name__ == '__main__':
+    unittest.main()

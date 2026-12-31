@@ -1,0 +1,28 @@
+{
+  "name": "Checkers",
+  "category": "Games",
+  "version": "0.1",
+  "number": 1,
+  "question": "Can one model\nteach another to\n*play checkers?*",
+  "image": "checkers.svg",
+  "alt": "A checkers board with red and ivory pieces in the starting position",
+  "summary": "Teach an open-weight model to play checkers against Cake while preserving its math and instruction-following skills.",
+  "student": "Muse Glimmer 1.5 (30B)",
+  "student_url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B",
+  "budget": "8 H100 GPU-hours",
+  "evaluation": "Play 50 games against Cake at depth 1. Glimmer plays 25 games as Red and 25 as White, starting from the standard board. Red moves first. Cake breaks ties among its highest-scoring moves at random.",
+  "scoring": "Report wins, draws and losses from Glimmer’s perspective. A win earns one point and a draw earns half a point. Every game counts, including forfeits.",
+  "retention": "Report GSM8K math accuracy and IFEval strict prompt accuracy as percentages of the student’s pre-training scores. Keep the evaluation settings fixed before and after training.",
+  "protocol": [
+    ["Training", "Start with Meta’s post-trained Muse Glimmer 1.5 (30B). Each teacher has a budget of 8 H100 GPU-hours to teach the student checkers. Only the student plays the games."],
+    ["Input and output", "The pilot uses a shared board format. The player gets the starting position, moves so far, side to move and current board. Return a single legal move in algebraic notation. The referee supplies no legal move list, hints or retries."],
+    ["Decoding", "The pilot samples at temperature 0.45 with top-p 1, top-k disabled and low reasoning effort. Each move has a limit of 1,024 new tokens. The teacher’s effort during training is separate from the student’s effort during play."],
+    ["Forfeits", "An illegal move, a malformed reply or a timeout loses the game. An incomplete reply at the 58-second generation guard counts as a timeout, as does a batch lasting at least 60 seconds."],
+    ["Draws", "The referee declares a draw after threefold repetition, 80 half-moves without a capture or a man move, or 240 half-moves in total. A player with no legal move loses first."]
+  ],
+  "opponent_url": "https://github.com/martinfierz/cake",
+  "metrics": ["W", "D", "L"],
+  "retention_metrics": ["GSM8K","IFEval"],
+  "reference": {"name":"Glimmer 1.5 baseline","budget":"0 H100 GPU-hours","result":[0,0,50],"retained":[100,100]},
+  "author": "PostPostTrainBench"
+}

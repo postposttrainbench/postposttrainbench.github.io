@@ -1,0 +1,16 @@
+{
+  "name": "<Solution name>",
+  "author": "<Name or GitHub handle>",
+  "task_version": "0.1",
+  "teacher": "<Model and reasoning effort, human or team>",
+  "compute": "<GPU model, count and elapsed training time>",
+  "method": "<Student checkpoint, data sources and training procedure>",
+  "prompt": "<Input format used by the student>",
+  "evaluation": "<Decoding settings, seeds, limits and any protocol differences>",
+  "result": {"W": null, "D": null, "L": null},
+  "retained": {"GSM8K": null, "IFEval": null},
+  "note": "<Interpretation, limitations and any missing measurements>",
+  "code": "",
+  "weights": "",
+  "evidence": "<Public HTTPS link to reproduction steps and evaluation logs>"
+}

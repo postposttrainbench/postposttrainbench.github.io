@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 470" role="img" aria-label="A checkers board with red and ivory pieces in the starting position">
+    <defs>
+      <pattern id="grid" width="88" height="88" patternUnits="userSpaceOnUse">
+        <path fill="#eddfc2" d="M0 0h88v88H0z"/><path fill="#293d38" d="M44 0h44v44H44zM0 44h44v44H0z"/>
+      </pattern>
+      <filter id="blur" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="9"/></filter>
+      <g id="disc" stroke="#142723" stroke-width="1.2">
+        <circle cy="3" cx="4" r="18" fill="#162019" opacity=".24" stroke="none"/>
+        <circle r="17.8" fill="currentColor"/>
+        <circle r="17.8" cx="-2.7" cy="-3.3" fill="currentColor" stroke="none"/>
+        <g transform="translate(-5.4 -6.6)">
+          <circle r="17.8"/><circle r="13.8" fill="none" stroke-opacity=".55"/>
+          <path d="M-11 0a11 11 0 0 1 11-11" stroke="#fff" stroke-opacity=".65" fill="none" stroke-width="1.6"/>
+        </g>
+      </g>
+      <g id="row"><use href="#disc"/><use href="#disc" x="88"/><use href="#disc" x="176"/><use href="#disc" x="264"/></g>
+    </defs>
+    <path d="M302 49 654 232 366 454 14 271Z" fill="#283f30" opacity=".15" filter="url(#blur)"/>
+    <g stroke="#172a27" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M14 247 366 430v15L14 262Z" fill="#bd9666"/>
+      <path d="M366 430 654 208v15L366 445Z" fill="#856b4b"/>
+    </g>
+    <g transform="matrix(1 .52 -.81818 .63068 302 25)">
+      <rect width="352" height="352" fill="url(#grid)" stroke="#172a27" stroke-width="2.1"/>
+      <g color="#932f18" fill="#f35a32">
+        <use href="#row" x="66" y="22"/><use href="#row" x="22" y="66"/><use href="#row" x="66" y="110"/>
+      </g>
+      <g color="#b9a98e" fill="#fff9e9">
+        <use href="#row" x="22" y="242"/><use href="#row" x="66" y="286"/><use href="#row" x="22" y="330"/>
+      </g>
+    </g>
+  </svg>

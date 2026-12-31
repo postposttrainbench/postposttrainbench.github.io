@@ -1,0 +1,17 @@
+{
+  "name": "<Task name>",
+  "author": "<Name or GitHub handle>",
+  "category": "Games",
+  "version": "0.1",
+  "question": "<What should the teacher help the student learn?>",
+  "summary": "<Why is this skill interesting and what can the student do today?>",
+  "student": "<Exact starting checkpoint>",
+  "student_url": "",
+  "budget": "<Training budget in GPU-hours and hardware>",
+  "evaluation": "<Inputs, test cases, baselines, inference settings and constraints>",
+  "scoring": "<How to calculate each metric, including failures>",
+  "metrics": ["<Primary metric>"],
+  "retention": "<How to measure general capabilities before and after training>",
+  "retention_metrics": ["GSM8K", "IFEval"],
+  "url": ""
+}
