@@ -1,6 +1,8 @@
 # PostPostTrainBench
 
-The Checkers pilot is the home page. Every task has a leaderboard, a specification, solutions and related research. Research articles also appear in a separate index.
+The task catalog is the home page. Open a task to see its leaderboard, specification, solutions and related research. The Checkers pilot lives at `/tasks/games/checkers/`.
+
+The Research page at `/research/` lists all articles. Each task has a shareable filter such as `/research/checkers/`. Every article has a single URL, even if it appears under several tasks. For example, the temperature experiment lives at `/research/temperature-and-checkers/`. Filters are generated as static pages, so readers can bookmark them and navigate without JavaScript.
 
 ## Contribute
 
@@ -26,7 +28,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory site
 
 Open [the local site](http://127.0.0.1:8765/). Building locally does not publish anything. The optional argument to `build.py` selects an output directory. Use a fresh directory after moving or deleting files.
 
-Edit `content/` for contributions, `templates/` for the starter files, and `assets/` or `build.py` for the layout. The generated `site/` directory is ignored by Git. The featured task is set by `HOME` in the builder. The Checkers table is a pilot snapshot. The articles report separate experiments.
+Edit `content/` for contributions, `templates/` for the starter files, and `assets/` or `build.py` for the layout. The generated `site/` directory is ignored by Git. The Checkers table is a pilot snapshot. The articles report separate experiments.
 
 ## GitHub Pages
 

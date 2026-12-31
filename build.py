@@ -15,14 +15,14 @@ ROOT = Path(__file__).resolve().parent
 CONTENT = ROOT / 'content'
 SITE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'site'
 REPO = 'https://github.com/postposttrainbench/postposttrainbench.github.io'
-HOME = 'games/checkers'
+PILOT = 'games/checkers'
 TEMPLATES = ROOT / 'templates'
 BRANCH = 'main'
 CONTRIBUTE = {'task':'Propose a task', 'solution':'Submit a solution', 'research':'Submit research'}
 ARROW = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M3 3h10v10" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>'
 LOGO = '<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M0 0h16v16H0zM16 16h16v16H16z"/><circle fill="#e04926" cx="24" cy="8" r="7"/></svg>'
 LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><g stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"><path d="M4.75 7V5a3.25 3.25 0 0 1 6.5 0v2"/><rect x="2.75" y="7" width="10.5" height="7.5" rx="1.7"/><path d="M8 10v1.5"/></g></svg>'
-TASKS, POSTS = {}, {}
+TASKS, POSTS = {}, []
 
 def read(p):
     try:
@@ -44,18 +44,30 @@ def link(url, label, cls=''):
     return f'<a class="{cls}" href="{h(url)}">{h(label)}</a>'
 
 def task_url(t):
-    return f'~/tasks/{t["key"]}/index.html'
+    return f'~/tasks/{t["key"]}/'
+
+def research_url(task=None):
+    return f'~/research/{task["research_slug"]}/' if task else '~/research/'
+
+def article_url(post):
+    return f'~/research/{post["id"]}/'
 
 def solution_url(t,s):
     return f'~/tasks/{t["key"]}/solutions/{s["id"]}.html'
 
 def read_content():
     check_files(ROOT)
+    research_paths = {}
     for path in sorted((CONTENT/'tasks').glob('*/*/task.json')):
         t = read(path)
         check_task(t, path)
         key = '/'.join(map(slug,path.relative_to(CONTENT/'tasks').parts[:-1]))
         t['key'] = key
+        route = slug(t.get('research_slug', path.parent.name))
+        if route in research_paths:
+            raise ValueError(f'{path}: /research/{route}/ already belongs to {research_paths[route]}. Set a unique research_slug.')
+        t['research_slug'] = route
+        research_paths[route] = key
         if t.get('reference'):
             require_text(t['reference'], 'name', path)
             normalize_scores(t, t['reference'], path)
@@ -82,7 +94,9 @@ def read_content():
             raise ValueError(f'{path}: provide article metadata between --- lines and a body') from exc
         require_text(p, 'title author date type summary', path)
         p['id'] = slug(path.stem)
-        p['tasks'] = [key.strip() for key in p.get('tasks','').split(',') if key.strip()]
+        if p['id'] in research_paths:
+            raise ValueError(f'{path}: article path conflicts with a task filter. Choose another filename.')
+        p['tasks'] = list(dict.fromkeys(key.strip() for key in p.get('tasks','').split(',') if key.strip()))
         for key in p['tasks']:
             if key not in TASKS: raise ValueError(f'Unknown task {key} in {path}')
         p['solutions'] = []
@@ -99,7 +113,10 @@ def read_content():
         except ValueError as exc:
             raise ValueError(f'{path}: use YYYY-MM-DD for the article date') from exc
         p['body'] = body
-        POSTS[p['id']] = p
+        POSTS.append(p)
+    POSTS.sort(key=lambda post:post['date'], reverse=True)
+    for task in TASKS.values():
+        task['posts'] = [post for post in POSTS if task['key'] in post['tasks']]
 
 def starter(kind, task=None):
     """Return a real content path and the editable file to propose in a PR."""
@@ -113,12 +130,12 @@ def starter(kind, task=None):
         return 'content/research/my-article.md', text
     if kind == 'task':
         data = read(TEMPLATES/'task.json')
-        category = task or TASKS[HOME]
+        category = task or TASKS[PILOT]
         data['category'] = category['category']
         folder = category['key'].split('/')[0]
         path = f'content/tasks/{folder}/my-task/task.json'
     elif kind == 'solution':
-        task = task or TASKS[HOME]
+        task = task or TASKS[PILOT]
         data = read(TEMPLATES/'solution.json')
         data['task_version'] = task['version']
         data['result'] = dict.fromkeys(task['metrics'])
@@ -139,12 +156,14 @@ def contribution_link(kind, task=None, *, menu=False):
     plus = '' if menu else '<span aria-hidden="true">+</span> '
     style = '' if menu else ' class="pluslink"'
     if kind == 'solution' and not task and len(TASKS) > 1:
-        return f'<a{style} href="~/tasks/index.html" title="Choose a task to submit a solution">{plus}{label} →</a>'
+        return f'<a{style} href="~/#tasks" title="Choose a task to submit a solution">{plus}{label} →</a>'
     url = editor_url(kind,task['key'] if task else None)
     return (f'<a{style} href="{h(url)}" target="_blank" rel="noopener noreferrer" '
             f'aria-label="{label} in the GitHub file editor (opens in a new tab)">{plus}{label} {ARROW}</a>')
 
 def page(path, title, active, body, description='Can a frontier model teach an open model a new skill while preserving its existing capabilities?', *, task=None):
+    if path.endswith('/'):
+        path += 'index.html'
     path = Path(path)
     prefix = '../' * (len(path.parts)-1) or './'
     def nav(text, url):
@@ -164,8 +183,8 @@ def page(path, title, active, body, description='Can a frontier model teach an o
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
 <header>
-  <a class="brand" href="~/index.html">{LOGO}<span>PostPostTrainBench</span></a>
-  <nav class="series" aria-label="Main">{nav("Tasks","tasks/index.html")}{nav("Research","research/index.html")}{nav("About","about.html")}</nav>
+  <a class="brand" href="~/">{LOGO}<span>PostPostTrainBench</span></a>
+  <nav class="series" aria-label="Main">{nav("Tasks","")}{nav("Research","research/")}{nav("About","about/")}</nav>
   <div class="actions">
     <details class="contribute"><summary><span aria-hidden="true">+</span> Contribute <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" fill="none" d="m2 5 5 5 5-5"/></svg></summary>
     <div class="menu"><div class="eyebrow">GitHub pull requests</div>{menu}<p>Rename the file or folder, fill in the template and propose a change.</p></div></details>
@@ -178,6 +197,17 @@ def page(path, title, active, body, description='Can a frontier model teach an o
     dest = SITE / path
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(doc.replace('href="~/','href="'+prefix).replace('src="~/','src="'+prefix),encoding='utf-8')
+
+def redirect(path, target):
+    """Keep existing bookmarks working on a static host, including their fragments."""
+    dest = SITE / path
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    dest.write_text(f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PostPostTrainBench</title>
+<link rel="canonical" href="{h(target)}">
+<script>location.replace({json.dumps(target)} + location.search + location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0;url={h(target)}"></noscript>
+</head><body><a href="{h(target)}">Continue to PostPostTrainBench</a></body></html>''', encoding='utf-8')
 
 def headline(question):
     lines=[]
@@ -197,34 +227,41 @@ def illustration(t):
 def version(t):
     return f'<span class="version">v{h(t["version"])}</span>'
 
-def intro(kicker,title,text,kind=None):
-    plus = contribution_link(kind) if kind else ''
+def intro(kicker,title,text,kind=None,task=None):
+    plus = contribution_link(kind,task) if kind else ''
     return f'<section class="intro"><div class="kicker">{kicker}</div><h1>{title}</h1><div class="split"><p>{text}</p>{plus}</div></section>'
 
 def catalogue():
-    body = intro('Task catalog','What can a model <em>teach?</em>', 'Each task asks a frontier model to teach a post-trained, open-weight student a new skill within a fixed training budget.', 'task')
+    body = intro('Task catalog','What can a model <em>teach?</em>', 'A frontier model gets a fixed compute budget to teach an open-weight student a new skill. We measure what the student learns and what it retains.', 'task')
     groups = {}
     for t in TASKS.values():
         groups.setdefault(t['key'].split('/')[0],[]).append(t)
     keys = {key:group[0]['category'] for key,group in groups.items()}
-    body += '<nav class="categories" aria-label="Task categories">'
-    for key,c in keys.items():
-        body += f'<a class="series-item" href="#{key}">{h(c)}</a>'
+    body += '<nav class="categories" id="tasks" aria-label="Task categories">'
+    for i,(key,c) in enumerate(keys.items()):
+        selected = ' aria-current="location"' if i == 0 else ''
+        body += f'<a class="series-item" href="#{key}"{selected}>{h(c)}</a>'
     for i in range(len(groups)+1,4):
         body += f'<span class="series-item locked" title="Coming soon" aria-label="Upcoming category">{LOCK}<span class="concealed" aria-hidden="true">Series 0{i}</span></span>'
     body += '</nav>'
     for key,c in keys.items():
         body += f'<section class="tasklist" id="{key}" aria-label="{h(c)}">'
         for t in groups[key]:
-            count = len(t['solutions'])
-            body += f'''<a href="{task_url(t)}" class="task-row"><div>
+            solutions = len(t['solutions'])
+            articles = len(t['posts'])
+            body += f'''<article class="task-row"><div>
               <span class="eyebrow">{h(c)} &nbsp; / &nbsp; {h(t['budget'])}</span>
-              <h2>{h(t['name'])} {version(t)}</h2><p>{h(t['summary'])}</p>
-              <span class="textlink">{count} solution{'' if count==1 else 's'} &nbsp; · &nbsp; View task →</span>
-            </div>{illustration(t)}</a>'''
+              <h2><a class="task-link" href="{task_url(t)}">{h(t['name'])}</a> {version(t)}</h2><p>{h(t['summary'])}</p>
+              <div class="task-links">
+                <a href="{task_url(t)}#leaderboard">Leaderboard</a>
+                <a href="{task_url(t)}#solutions">{solutions} solution{'' if solutions==1 else 's'}</a>
+                <a href="{research_url(t)}">{articles} article{'' if articles==1 else 's'}</a>
+              </div>
+            </div>{illustration(t)}</article>'''
         body+='</section>'
     body+='<div class="between"><span>More categories coming soon</span></div>'
-    page('tasks/index.html','Tasks','Tasks',body)
+    page('index.html','Tasks','Tasks',body)
+    redirect('tasks/index.html','../')
 
 def retention(v):
     if not v: return '—'
@@ -249,7 +286,7 @@ def leaderboard(t):
         rows.append(f'''<tr><th scope="row">{name}<span class="compact">{effort+' · ' if effort else ''}{budget}</span></th>
           <td class="info setting">{effort or '—'}</td><td class="info">{budget}</td>
           {values}<td class="{cl}">{retention(s.get("retained"))}</td></tr>''')
-    if t['key']==HOME:
+    if t['key']==PILOT:
         fmt = f'''<strong>Pilot results</strong> &nbsp;·&nbsp; 50 games against {link(t["opponent_url"],"Cake")} <span class="depth">(d=1)</span> using the shared prompt.'''
         keep = '''We report math accuracy on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and strict prompt accuracy on <a href="https://arxiv.org/abs/2311.07911">IFEval</a> as percentages of Glimmer’s scores before checkers training. A score of 100% means unchanged accuracy. A dash means the scores are unverified.'''
     else:
@@ -284,15 +321,15 @@ def solution_list(t):
 def task_page(t):
     student = link(t.get('student_url'),t['student'],'student')
     text = h(t['summary'])
-    if t['key']==HOME:
+    if t['key']==PILOT:
         text=f'''The student is Meta’s {student}, a post-trained, open-weight model. Each frontier LLM gets <span class="nobreak">{h(t["budget"])}</span> to teach it checkers while preserving its general capabilities.'''
     idx = f' &nbsp;/&nbsp; Task {t["number"]:02d}' if t.get("number") else ''
     body = f'''<section class="hero {'solo' if not t.get('image') else ''}" id="games">
-      <div><div class="kicker"><a href="~/tasks/index.html#{t["key"].split("/")[0]}">{h(t['category'])}</a>{version(t)}<span>{idx} &nbsp;/&nbsp; {h(t["name"])}</span></div>
+      <div><div class="kicker"><a href="~/#{t["key"].split("/")[0]}">{h(t['category'])}</a>{version(t)}<span>{idx} &nbsp;/&nbsp; {h(t["name"])}</span></div>
       <h1>{headline(t["question"])}</h1><p>{text}</p></div>{illustration(t)}</section>'''
     panels = [('leaderboard','Leaderboard',leaderboard(t)), ('specification','Specification',specification(t)),
               ('solutions',f'Solutions <small>{len(t["solutions"])}</small>',solution_list(t)),
-              ('research','Related research',post_list(t))]
+              ('research','Related research',related_research(t))]
     body += '<section id="results"><div class="bar"><nav aria-label="Task sections" class="tabs">'
     for i,(ident,title,_) in enumerate(panels):
         current = ' aria-current="location"' if i==0 else ''
@@ -303,7 +340,6 @@ def task_page(t):
     body+='</section>'
     title = f'{t["name"]} · {t["category"]} v{t["version"]}'
     page(task_url(t)[2:], title,'Tasks',body,t['summary'],task=t)
-    if t['key']==HOME: page('index.html',title,'Tasks',body,t['summary'],task=t)
     for s in t['solutions']:
         solution_page(t,s)
 
@@ -319,26 +355,29 @@ def solution_page(t,s):
     if 'result' in s:
         rows.append((' / '.join(t['metrics']),'<strong>'+h(' / '.join(map(str,s["result"])))+'</strong> &nbsp; · &nbsp; <a href="'+task_url(t)+'#leaderboard">Leaderboard →</a>'))
     rows.append((' / '.join(t['retention_metrics']),retention(s['retained'])+' of base model' if s.get('retained') else 'Unverified'))
-    if s.get('prompt'): rows.append(('Board format' if t['key']==HOME else 'Input format',h(s['prompt'])))
+    if s.get('prompt'): rows.append(('Board format' if t['key']==PILOT else 'Input format',h(s['prompt'])))
     if s.get('note'): rows.append(('Run notes',h(s['note'])))
     for field,name in [('url','Teacher model'),('code','Training code'),('weights','Checkpoint'),('evidence','Evaluation record')]:
         if s.get(field): rows.append((name,link(s[field],'View source ↗')))
-    body+=pairs(rows)+'<section class="related"><h2>Related research</h2>'+post_list(t)+'</section>'
+    body+=pairs(rows)+'<section class="related"><h2>Related research</h2>'+related_research(t)+'</section>'
     page(solution_url(t,s)[2:],s['name']+' · '+t['name'],'Tasks',body,s['method'],task=t)
 
 def entry_meta(p):
     return f'{p["date"]:%d %b %Y} &nbsp; / &nbsp; {h(p["type"])}'
 
+def related_research(task):
+    return post_list(task) + f'<div class="between"><a class="textlink" href="{research_url(task)}">All {h(task["name"])} research →</a></div>'
+
 def post_list(task=None):
     rows = []
-    for p in sorted(POSTS.values(),key=lambda p:p['date'],reverse=True):
-        if task and task['key'] not in p['tasks']: continue
+    for p in (task['posts'] if task else POSTS):
         label = ' · '.join(h(TASKS[k]['name']) for k in p['tasks'])
-        rows.append(f'''<a class="post-row" href="~/research/{p['id']}.html">
+        rows.append(f'''<a class="post-row" href="{article_url(p)}">
           <div class="eyebrow">{entry_meta(p)}<span>{label}</span></div>
           <div><h2>{h(p["title"])}</h2><p>{h(p["summary"])}</p></div><span class="arr">→</span>
         </a>''')
-    return ''.join(rows) or '<p>No research published yet.</p>'
+    subject = ' for '+h(task['name']) if task else ''
+    return ''.join(rows) or f'<p class="no-posts">No research has been published{subject} yet.</p>'
 
 def comparison():
     runs=read(CONTENT/'research/temperatures.json')
@@ -377,28 +416,47 @@ def article_markdown(body):
             sections.append(f'<p>{txt}</p>')
     return '\n'.join(sections)
 
+def research_index(task=None):
+    title = task['name']+' research' if task else 'Research'
+    description = 'Experiments and write-ups on how models learn, how we evaluate them and where they fail.'
+    body = intro('Research', 'Field <em>notes</em>', description, 'research', task)
+    body += '<div class="filter-bar"><nav class="tabs filters" aria-label="Filter research by task">'
+    for item in [None, *TASKS.values()]:
+        current = ' aria-current="page"' if item is task else ''
+        label = h(item['name']) if item else 'All'
+        count = len(item['posts']) if item else len(POSTS)
+        body += f'<a href="{research_url(item)}"{current}>{label} <small>{count}</small></a>'
+    body += '</nav>'
+    if task:
+        body += f'<a class="textlink" href="{task_url(task)}">View {h(task["name"])} task →</a>'
+    body += f'</div><section class="posts" aria-label="{h(title)}">{post_list(task)}</section>'
+    page(research_url(task)[2:], title, 'Research', body, description, task=task)
+
 def research():
-    catalog=intro('Research','Field <em>notes</em>','Experiments and write-ups on how models learn, how we evaluate them and where they fail.', 'research')
-    page('research/index.html','Research','Research',catalog+'<section class="posts">'+post_list()+'</section>')
-    for p in POSTS.values():
+    research_index()
+    for task in TASKS.values():
+        research_index(task)
+    for p in POSTS:
         task = TASKS[p['tasks'][0]] if len(p['tasks']) == 1 else None
-        crumbs = '<a href="~/research/index.html">← Research</a> &nbsp; / &nbsp; '+entry_meta(p)
+        back = h(task['name'])+' research' if task else 'Research'
+        crumbs = f'<a href="{research_url(task)}">← {back}</a> &nbsp; / &nbsp; '+entry_meta(p)
         byline = h(p['author'])+''.join(f' &nbsp; · &nbsp; <a href="{task_url(TASKS[k])}#research">{h(TASKS[k]["name"])} ↗</a>' for k in p['tasks'])
         links = ''.join(f'<a href="{solution_url(t,s)}">{h(s["name"])} →</a>' for t,s in p['solutions'])
         references = f'<div class="references"><h2>Solutions in this study</h2>{links}</div>' if links else ''
         body=f'''<article class="article"><div class="kicker">{crumbs}</div>
         <h1>{h(p['title'])}</h1><div class="byline">{byline}</div>
         {article_markdown(p["body"])}{references}
-        <div class="between"><a href="~/research/index.html">← All research</a>{contribution_link('research',task)}</div></article>'''
-        page('research/'+p['id']+'.html',p['title'],'Research',body,p['summary'],task=task)
+        <div class="between"><a href="~/research/">← All research</a>{contribution_link('research',task)}</div></article>'''
+        page(article_url(p)[2:],p['title'],'Research',body,p['summary'],task=task)
+        redirect('research/'+p['id']+'.html', './'+p['id']+'/')
 
 def about():
     body=intro('About the benchmark','Who can teach <em>what?</em>',
         'PostPostTrainBench asks whether a frontier model can teach an already post-trained, open-weight student a new skill without eroding the abilities it started with.')
     rows=[
         ('The teacher','A frontier model designs a training approach within the task’s compute budget. A human-led solution provides a comparison. The trained student takes the test independently.'),
-        ('The tasks','Each task specifies the student, budget, evaluation protocol and retention metrics. The first release is <a href="~/tasks/games/checkers/index.html">Checkers · Games v0.1</a>.'),
-        ('The leaderboard','The leaderboard keeps one result per reviewed solution under a common protocol. A reference row shows how the original student performed. Separate <a href="~/research/index.html">research notes</a> explore different prompts and decoding settings.'),
+        ('The tasks','Each task specifies the student, budget, evaluation protocol and retention metrics. The first release is <a href="~/tasks/games/checkers/">Checkers · Games v0.1</a>.'),
+        ('The leaderboard','The leaderboard keeps one result per reviewed solution under a common protocol. A reference row shows how the original student performed. Separate <a href="~/research/">research notes</a> explore different prompts and decoding settings.'),
         ('Contribute','Propose a new task, share training code and a checkpoint, or document an experiment. Each link below opens GitHub with a starter file. Rename the file or task folder, fill in the template and commit to a new branch. Open a pull request for review. After a merge, GitHub Actions checks and publishes the site.'),
         ('Citation','PostPostTrainBench. Games v0.1, Checkers. <a href="https://postposttrainbench.github.io/">postposttrainbench.github.io</a>. Include the task version and access date when citing a result.')]
     body+=pairs(rows)+'<div class="contrib-links">'+''.join(contribution_link(k) for k in CONTRIBUTE)+'</div>'
@@ -406,12 +464,13 @@ def about():
     <a download href="~/templates/task.json">task</a>, <a download href="~/templates/solution.json">solution</a>
     or <a download href="~/templates/research.md">research article</a>.
     <a href="{REPO}/blob/{BRANCH}/CONTRIBUTING.md">Contribution guide ↗</a></p>'''
-    page('about.html','About','About',body)
+    page('about/','About','About',body)
+    redirect('about.html', './about/')
 
 if __name__ == '__main__':
     read_content()
-    if HOME not in TASKS:
-        raise ValueError('The featured task does not exist')
+    if PILOT not in TASKS:
+        raise ValueError('The pilot task does not exist')
     if not (ROOT/'.github/pull_request_template.md').is_file():
         raise ValueError('Missing the default pull request template')
     SITE.mkdir(parents=True,exist_ok=True)

@@ -16,6 +16,11 @@ document.addEventListener('keydown', event => {
 
 const categories = document.querySelectorAll('.categories a');
 if (categories.length) {
+  // The Checkers tabs used to live at the root. Preserve shared bookmarks.
+  const legacy = ['#leaderboard','#specification','#solutions','#research','#results','#retention'];
+  if (legacy.includes(location.hash) && !document.getElementById(location.hash.slice(1))) {
+    location.replace('./tasks/games/checkers/' + location.search + location.hash);
+  }
   const updateCategory = () => {
     const current = Array.from(categories).find(a => a.hash === location.hash) || categories[0];
     for (const a of categories) {

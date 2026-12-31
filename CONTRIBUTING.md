@@ -34,7 +34,8 @@ Each retention value is a percentage of the original student’s score on the sa
 
 Copy [research.md](templates/research.md) to `content/research/<name>.md`. Use a UTF-8 file and keep the metadata between the two `---` lines. Put the title, author, date, article type and summary on separate lines. Check the publication date and use `YYYY-MM-DD`.
 
-- Use `tasks` for comma-separated task paths such as `games/checkers`. Remove the line for a standalone article.
+- Use `tasks` for comma-separated task paths such as `games/checkers`. The article appears under each task’s research filter and once in **All**. Remove the line to list a standalone article only in **All**.
+- Article filenames and task folders share the `/research/<name>/` URL space. Choose a distinct filename for your article. If two tasks have the same folder name, set a unique `research_slug` in the new task’s JSON.
 - To link specific solutions, add a line such as `references: games/checkers/human-baseline`. Separate multiple references with commas and include each parent task in `tasks`.
 - Separate paragraphs with blank lines. The renderer supports `##` headings, HTTPS links in Markdown and pipe tables. It escapes raw HTML.
 - Include the question, method, results, limitations and evidence. Distinguish exploratory findings from leaderboard scores.
