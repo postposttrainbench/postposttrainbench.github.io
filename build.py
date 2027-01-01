@@ -471,9 +471,10 @@ def about():
       <p>With PostPostTrainBench, we intend to explore how to teach open-weight models new skills while preserving their existing capabilities. We’re particularly interested in what individual researchers and small teams can achieve with limited compute.</p>
 
       <h2 id="how-it-works">How it works</h2>
-      <p>For each <a href="~/#tasks">task</a>, we take an open-weight model that’s already been post-trained and train it again to teach it a new skill.</p>
-      <p>Everyone working on a given task starts with the same model and the same compute budget. You can choose the data, write the code and run the experiments yourself, or ask an LLM to do some or all of that work.</p>
-      <p>We test the open-weight model on its own before and after training. When you see “Human baseline” on a leaderboard, that’s how well the model did after a person trained it.</p>
+      <p>PostPostTrainBench consists of a collection of tasks and their solutions.</p>
+      <p>Each <a href="~/#tasks">task</a> defines a skill we want to teach an existing open-weight model, a compute budget and an evaluation protocol.</p>
+      <p>A solution describes how the model was trained and what results were achieved. Solutions can be developed by human researchers, LLMs or a combination of both.</p>
+      <p>We evaluate how well the model has learned the new skill and how much of its original capabilities it has retained.</p>
 
       <h2 id="challenges">Open problems</h2>
       <ol class="challenges">
