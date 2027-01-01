@@ -40,4 +40,4 @@ Copy [research.md](templates/research.md) to `content/research/<name>.md`. Use a
 - Separate paragraphs with blank lines. The renderer supports `##` headings, HTTPS links in Markdown and pipe tables. It escapes raw HTML.
 - Include the question, method, results, limitations and evidence. Distinguish exploratory findings from leaderboard scores.
 
-For an optional local preview, follow the [build instructions](README.md#preview-and-check-locally). Commit the source files only.
+Commit the source files only.
