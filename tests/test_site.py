@@ -150,7 +150,10 @@ class TestContributions(unittest.TestCase):
 
     def test_catalogue_and_legacy_links(self):
         home = (self.preview / 'index.html').read_text()
-        self.assertIn('Task catalog', home)
+        self.assertNotIn('Task catalog', home)
+        catalog = home.split('id="tasks"', 1)[1].split('class="tasklist"', 1)[0]
+        self.assertIn('aria-label="Task categories"', catalog)
+        self.assertIn('Propose a task', catalog)
         self.assertNotIn('<table', home)
         self.assertIn('href="./tasks/games/checkers/"', home)
         self.assertIn('href="./research/checkers/"', home)

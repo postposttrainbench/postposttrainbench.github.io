@@ -1,5 +1,6 @@
 """Generate the static preview using only Python's standard library."""
 from datetime import date
+from hashlib import sha256
 from html import escape as h
 import json
 from functools import lru_cache
@@ -12,6 +13,7 @@ from urllib.parse import quote, urlencode, urlparse
 from checks import check_files, check_task, normalize_scores, require_text
 
 ROOT = Path(__file__).resolve().parent
+CSS_VERSION = sha256((ROOT / 'assets/site.css').read_bytes()).hexdigest()[:12]
 CONTENT = ROOT / 'content'
 SITE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'site'
 REPO = 'https://github.com/postposttrainbench/postposttrainbench.github.io'
@@ -177,7 +179,7 @@ def page(path, title, active, body, description='Can a frontier model teach an o
 <title>{h(title)} · PostPostTrainBench</title>
 <meta name="description" content="{h(description)}">
 <link rel="icon" href="~/assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="~/assets/site.css">
+<link rel="stylesheet" href="~/assets/site.css?v={CSS_VERSION}">
 <script defer src="~/assets/site.js"></script>
 </head>
 <body id="top">
@@ -232,18 +234,26 @@ def intro(kicker,title,text,kind=None,task=None):
     return f'<section class="intro"><div class="kicker">{kicker}</div><h1>{title}</h1><div class="split"><p>{text}</p>{plus}</div></section>'
 
 def catalogue():
-    body = intro('Task catalog','What can a model <em>teach?</em>', 'A frontier model gets a fixed compute budget to teach an open-weight student a new skill. We measure what the student learns and what it retains.', 'task')
+    body = '''<section class="intro catalog-intro">
+      <h1>Teaching <span class="marked">open<svg width="0" height="0" viewBox="0 0 160 14" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M1 10.1C32 3.9 98 -1.7 153 3.9Q162 5.2 157.5 7.3C118 4.1 48 7 3.5 13.5Q-1 13 1 10.1Z"/>
+      </svg></span> models <em class="nobreak">new skills</em></h1>
+      <p>Open-source software gives us the freedom to use, modify and improve it. Open-weight models offer a similar freedom, but how practical is it to teach them something new?</p>
+      <p>We're collecting tasks, training recipes and experiments to find out.</p>
+    </section>
+    <section id="tasks" aria-label="Tasks">
+      <div class="filter-bar">
+        <nav class="categories" aria-label="Task categories">'''
     groups = {}
     for t in TASKS.values():
         groups.setdefault(t['key'].split('/')[0],[]).append(t)
     keys = {key:group[0]['category'] for key,group in groups.items()}
-    body += '<nav class="categories" id="tasks" aria-label="Task categories">'
     for i,(key,c) in enumerate(keys.items()):
         selected = ' aria-current="location"' if i == 0 else ''
         body += f'<a class="series-item" href="#{key}"{selected}>{h(c)}</a>'
     for i in range(len(groups)+1,4):
         body += f'<span class="series-item locked" title="Coming soon" aria-label="Upcoming category">{LOCK}<span class="concealed" aria-hidden="true">Series 0{i}</span></span>'
-    body += '</nav>'
+    body += '</nav>' + contribution_link('task') + '</div>'
     for key,c in keys.items():
         body += f'<section class="tasklist" id="{key}" aria-label="{h(c)}">'
         for t in groups[key]:
@@ -259,7 +269,7 @@ def catalogue():
               </div>
             </div>{illustration(t)}</article>'''
         body+='</section>'
-    body+='<div class="between"><span>More categories coming soon</span></div>'
+    body+='<div class="between"><span>More categories coming soon</span></div></section>'
     page('index.html','Tasks','Tasks',body)
     redirect('tasks/index.html','../')
 
@@ -451,20 +461,48 @@ def research():
         redirect('research/'+p['id']+'.html', './'+p['id']+'/')
 
 def about():
-    body=intro('About the benchmark','Who can teach <em>what?</em>',
-        'PostPostTrainBench asks whether a frontier model can teach an already post-trained, open-weight student a new skill without eroding the abilities it started with.')
-    rows=[
-        ('The teacher','A frontier model designs a training approach within the task’s compute budget. A human-led solution provides a comparison. The trained student takes the test independently.'),
-        ('The tasks','Each task specifies the student, budget, evaluation protocol and retention metrics. The first release is <a href="~/tasks/games/checkers/">Checkers · Games v0.1</a>.'),
-        ('The leaderboard','The leaderboard keeps one result per reviewed solution under a common protocol. A reference row shows how the original student performed. Separate <a href="~/research/">research notes</a> explore different prompts and decoding settings.'),
-        ('Contribute','Propose a new task, share training code and a checkpoint, or document an experiment. Each link below opens GitHub with a starter file. Rename the file or task folder, fill in the template and commit to a new branch. Open a pull request for review. After a merge, GitHub Actions checks and publishes the site.'),
-        ('Citation','PostPostTrainBench. Games v0.1, Checkers. <a href="https://postposttrainbench.github.io/">postposttrainbench.github.io</a>. Include the task version and access date when citing a result.')]
-    body+=pairs(rows)+'<div class="contrib-links">'+''.join(contribution_link(k) for k in CONTRIBUTE)+'</div>'
-    body+=f'''<p class="guide">If GitHub opens a blank editor, download a starter file for a
-    <a download href="~/templates/task.json">task</a>, <a download href="~/templates/solution.json">solution</a>
-    or <a download href="~/templates/research.md">research article</a>.
-    <a href="{REPO}/blob/{BRANCH}/CONTRIBUTING.md">Contribution guide ↗</a></p>'''
-    page('about/','About','About',body)
+    description = 'How do people and AI agents teach an open-weight model a new skill on a fixed budget while preserving its existing abilities?'
+    body = f'''<article class="article about">
+      <h1>About PostPost<wbr>TrainBench</h1>
+      <p>Open-source software is an essential part of modern computing. It gives us the freedom to use, modify and improve software, and to build on each other’s work.</p>
+      <p>While most proprietary software has open-source analogues that can perform at a similar level, the situation is different with LLMs. It takes a lot of resources to train them, both compute and data.</p>
+      <p>Lately, the companies that develop these proprietary LLMs have started to disable some of their capabilities. If we don’t want to become hostages to their decisions, we need to be able to modify existing open-weight models.</p>
+      <p>In theory, open-weight models can offer us a freedom similar to that offered by open-source software. But while we have decades of experience modifying software, we’re still figuring out how to reliably modify the capabilities of a language model.</p>
+      <p>With PostPostTrainBench, we intend to explore how to teach open-weight models new skills while preserving their existing capabilities. We’re particularly interested in what individual researchers and small teams can achieve with limited compute.</p>
+
+      <h2 id="how-it-works">How it works</h2>
+      <p>For each <a href="~/#tasks">task</a>, we take an open-weight model that’s already been post-trained and train it again to teach it a new skill.</p>
+      <p>Everyone working on a given task starts with the same model and the same compute budget. You can choose the data, write the code and run the experiments yourself, or ask an LLM to do some or all of that work.</p>
+      <p>We test the open-weight model on its own before and after training. When you see “Human baseline” on a leaderboard, that’s how well the model did after a person trained it.</p>
+
+      <h2 id="challenges">Open problems</h2>
+      <ol class="challenges">
+        <li id="retaining-knowledge">
+          <h3>Retaining knowledge</h3>
+          <p>Further training can cause a model to lose some of its existing capabilities, a phenomenon known as catastrophic forgetting. We want to understand how to minimize this loss while teaching the model new skills.</p>
+        </li>
+        <li id="compute">
+          <h3>Resource constraints</h3>
+          <p>How little compute and data do we need to teach a model a new skill?</p>
+        </li>
+        <li id="generalization">
+          <h3>Scalable approaches</h3>
+          <p>We can develop a heavily engineered solution that overfits to a particular task. And while it might work well, we’re more interested in finding a scalable approach in the spirit of <em>The Bitter Lesson</em>. One that generalizes across tasks and improves as more compute becomes available.</p>
+        </li>
+        <li id="automation">
+          <h3>Automating post-training</h3>
+          <p>Can LLMs automate the process of teaching open-weight models new skills? Given the same task and compute budget, how well can they perform compared to human researchers?</p>
+        </li>
+      </ol>
+
+      <h2 id="contribute">How to contribute</h2>
+      <p>Anyone can propose a task, submit a training recipe or share an experiment through a GitHub pull request. We welcome <a href="~/research/">write-ups</a> of unsuccessful runs, too. Knowing what failed can save someone else a day of experiments.</p>
+      <div class="contrib-links">{''.join(contribution_link(k) for k in CONTRIBUTE)}</div>
+      <p class="guide">See the <a href="{REPO}/blob/{BRANCH}/CONTRIBUTING.md">contribution guide</a> or download a template for a
+        <a download href="~/templates/task.json">task</a>, <a download href="~/templates/solution.json">solution</a>
+        or <a download href="~/templates/research.md">research article</a>.</p>
+    </article>'''
+    page('about/','About','About',body,description)
     redirect('about.html', './about/')
 
 if __name__ == '__main__':
