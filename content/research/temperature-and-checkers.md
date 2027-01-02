@@ -13,11 +13,7 @@ We compared two Glimmer 1.5 checkpoints against [Cake](https://github.com/martin
 
 *A win earns one point and a draw half a point. Open markers show one 50-game run. Filled markers show the average of five runs. Bars show approximate 95% confidence intervals where scores varied.*
 
-We kept each checkpoint’s original gameplay prompt fixed as we varied the temperature. The [checkers leaderboard](https://postposttrainbench.github.io/tasks/games/checkers/#leaderboard) reports the first run at T = 0.3. The chart averages all five runs at that temperature.
-
-In each run, Glimmer plays 25 games as Red and 25 as White against Cake at depth 1. Every game starts from the standard board.
-
-Cake uses a different random seed in each game to break ties between its best moves. Even so, at T = 0 the reference checkpoint always played the same opening for each color. It lost all 50 games.
+Every game started from the standard position. Although Cake randomly breaks ties between its best moves, at T = 0 the reference checkpoint always played the same opening for each color. It lost all 50 games.
 
 To see how much the opening mattered, we let Glimmer play its first ten turns at 0.1 and finish the game with greedy decoding. It won **18 of 150 games**. When we waited until turn 11 to raise the temperature, it won **2 of 150**.
 

@@ -351,19 +351,19 @@ def leaderboard(t):
           {values}<td class="{cl}">{retention(s.get("retained"))}</td></tr>''')
     if t['key']==PILOT:
         fmt = f'''Each checkpoint plays 50 games against {link(t["opponent_url"],"Cake")} at depth 1 using its original gameplay prompt <span class="nobreak">at T = 0.3.</span>'''
-        keep = '''We report math accuracy on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and strict prompt accuracy on <a href="https://arxiv.org/abs/2311.07911">IFEval</a> as percentages of Glimmer’s scores before checkers training. A score of 100% means unchanged accuracy. A dash means the scores are unverified.'''
+        retention_section = ''
     else:
-        fmt,keep = h(t['scoring']),h(t['retention'])
+        fmt = h(t['scoring'])
+        retention_section = f'''<section id="retention"><h2>General capabilities</h2><p id="retention-format">{h(t['retention'])}</p></section>'''
     note = (t.get('reference') or {}).get('note')
-    description = 'match-format retention-format' + (' baseline-note' if note else '')
+    description = 'match-format' + (' retention-format' if retention_section else '') + (' baseline-note' if note else '')
     table = f'''<div class="table-wrap"><table aria-label="{h(t['name'])} results" aria-describedby="{description}"><thead><tr>
       <th scope="col">Solution</th><th scope="col" class="info">Author</th><th scope="col" class="info">{compute_label}</th>
       {headers}<th scope="col" class="retained">{retention_labels}<small>% of base model</small></th></tr></thead>
       <tbody>{''.join(rows)}</tbody></table></div>''' if rows else '<p>There are no reviewed scores yet.</p>'
     if note:
         table += f'<p id="baseline-note">{h(note)}</p>'
-    return f'''<p id="match-format">{fmt}</p>{table}
-      <section id="retention"><h2>General capabilities</h2><p id="retention-format">{keep}</p></section>'''
+    return f'<p id="match-format">{fmt}</p>{table}{retention_section}'
 
 def pairs(rows):
     return '<dl class="pairs">'+''.join(f'<div><dt>{h(key)}</dt><dd>{value}</dd></div>' for key,value in rows)+'</dl>'
