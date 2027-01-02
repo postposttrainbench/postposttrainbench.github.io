@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 348 348" role="img">
+<title>Cake can jump three pieces and make a king on h8.</title>
+<desc>After c3-d4 f6-e5 d4xf6 g7xe5 b2-c3 h8-g7 a1-b2 b6-c5 e3-d4 c5xe3. Red to play.</desc>
+<defs>
+<pattern id="grid" patternUnits="userSpaceOnUse" width="80" height="80">
+  <rect width="80" height="80" fill="#efe9d8"/>
+  <path d="M40 0h40v40H40zM0 40h40v40H0z" fill="#658475"/>
+</pattern>
+<g id="piece" stroke="#19362e">
+  <circle cy="1.5" r="15.6" fill="#19362e" stroke-width="1.5"/>
+  <circle cy="-1.25" r="15.6" stroke-width="1.4"/>
+  <circle cy="-1.25" r="11.6" stroke="currentColor" fill="none" stroke-width="1.2"/>
+</g>
+</defs>
+<g transform="translate(22 3)">
+<rect width="320" height="320" fill="url(#grid)" stroke="#213e34" stroke-width="1.4"/>
+<g fill="#4e605c" font-family="ui-monospace,monospace" font-size="13" text-anchor="middle">
+<text x="20 60 100 140 180 220 260 300" y="338">abcdefgh</text>
+<text x="-13 -13 -13 -13 -13 -13 -13 -13" y="25 65 105 145 185 225 265 305">87654321</text>
+</g>
+<rect x="200.5" y="240.5" width="39" height="39" fill="#efb25d"/>
+<rect x="120.5" y="160.5" width="39" height="39" fill="#efb25d"/>
+<rect x="200.5" y="80.5" width="39" height="39" fill="#efb25d"/>
+<rect x="280.5" y="0.5" width="39" height="39" fill="#efb25d"/>
+<g fill="#dc492a" color="#f59271">
+<use href="#piece" x="100" y="300"/>
+<use href="#piece" x="180" y="300"/>
+<use href="#piece" x="260" y="300"/>
+<use href="#piece" x="60" y="260"/>
+<use href="#piece" x="140" y="260"/>
+<use href="#piece" x="220" y="260"/>
+<use href="#piece" x="300" y="260"/>
+<use href="#piece" x="20" y="220"/>
+<use href="#piece" x="100" y="220"/>
+<use href="#piece" x="260" y="220"/>
+</g>
+<g fill="#fffdf1" color="#bfb49e">
+<use href="#piece" x="180" y="220"/>
+<use href="#piece" x="180" y="140"/>
+<use href="#piece" x="140" y="100"/>
+<use href="#piece" x="300" y="100"/>
+<use href="#piece" x="20" y="60"/>
+<use href="#piece" x="100" y="60"/>
+<use href="#piece" x="180" y="60"/>
+<use href="#piece" x="260" y="60"/>
+<use href="#piece" x="60" y="20"/>
+<use href="#piece" x="140" y="20"/>
+<use href="#piece" x="220" y="20"/>
+</g>
+<path d="M16 -2.35 H97.14 v-5 L109.14 0 l-12 7.35 v-5 H16Z" transform="translate(220 260) rotate(-135)" fill="#152a24" stroke="#fff9de" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M6 -2.35 H97.14 v-5 L109.14 0 l-12 7.35 v-5 H6Z" transform="translate(140 180) rotate(-45)" fill="#152a24" stroke="#fff9de" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M6 -2.35 H97.14 v-5 L109.14 0 l-12 7.35 v-5 H6Z" transform="translate(220 100) rotate(-45)" fill="#152a24" stroke="#fff9de" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+</svg>

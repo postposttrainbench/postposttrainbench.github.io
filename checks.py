@@ -17,8 +17,8 @@ def check_files(root):
             if directory != 'content' or not path.is_file() or path.name == '.DS_Store':
                 continue
             name = path.relative_to(base).as_posix()
-            if not re.fullmatch(r'tasks/[^/]+/[^/]+/(task\.json|solutions/[^/]+\.json)'
-                                r'|research/([^/]+\.md|temperatures\.json)', name):
+            if not re.fullmatch(r'tasks/[^/]+/[^/]+/(task\.json|solutions/[^/]+\.md)'
+                                r'|research/([^/]+\.md|temperatures\.json|temperature-outcomes\.json)', name):
                 raise ValueError(f'{name}: unexpected content path. See CONTRIBUTING.md')
             if name.startswith('tasks/') and len(path.relative_to(base).parts) == 5 and not (path.parent.parent / 'task.json').is_file():
                 raise ValueError(f'{name}: no parent task.json')

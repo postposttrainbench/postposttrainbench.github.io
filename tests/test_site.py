@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EDITOR = 'https://github.com/postposttrainbench/postposttrainbench.github.io/new/main?'
 CHECKERS = 'content/tasks/games/checkers'
 CHECKERS_PAGE = 'tasks/games/checkers/index.html'
-SOLUTION = CHECKERS + '/solutions/my-solution.json'
+SOLUTION = CHECKERS + '/solutions/my-solution.md'
 
 
 class Page(HTMLParser):
@@ -51,6 +51,14 @@ def fill(text):
     return re.sub(r'<[^<>\n]+>', 'Example', text)
 
 
+def solution_fields(text):
+    header = text.split('---\n')[1]
+    fields = {k: v.strip() for k,v in (line.split(':',1) for line in header.splitlines())}
+    for k in ('result','retained'):
+        fields[k] = json.loads(fields[k])
+    return fields
+
+
 class TestContributions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -78,11 +86,14 @@ class TestContributions(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents, encoding='utf-8')
 
-    def solution(self, **fields):
-        data = json.loads(fill(self.files[SOLUTION]))
-        data.update(name='Example run', evidence='https://example.org/evaluation')
+    def solution(self, slug='example-run', body=None, **fields):
+        data = solution_fields(fill(self.files[SOLUTION]))
+        data.update(title='Example run', author='@someone', compute='6 H100 GPU-hours')
         data.update(fields)
-        self.write(SOLUTION.replace('my-solution', 'example-run'), json.dumps(data))
+        if body is None:
+            body = fill(self.files[SOLUTION]).split('---\n',2)[2]+'\n[Evidence](https://example.org/evaluation)'
+        header = '\n'.join(f'{k}: {json.dumps(v) if isinstance(v,dict) else v}' for k,v in data.items())
+        self.write(SOLUTION.replace('my-solution', slug), f'---\n{header}\n---\n{body}')
 
     def check_build(self, error=None):
         result = build(self.root, self.site)
@@ -114,7 +125,11 @@ class TestContributions(unittest.TestCase):
         self.assertIn('content/tasks/games/my-task/task.json', self.files)
         self.assertIn('content/research/my-article.md', self.files)
         self.assertIn('tasks: games/checkers', self.files['content/research/my-article.md'])
-        solution = json.loads(self.files[SOLUTION])
+        self.assertEqual(self.files[SOLUTION], (self.preview/'templates/solution.md').read_text())
+        solution = solution_fields(self.files[SOLUTION])
+        self.assertEqual(solution['title'], '')
+        self.assertNotIn('teacher', solution)
+        self.assertNotIn('method', solution)
         self.assertEqual(solution['result'], dict.fromkeys(['W', 'D', 'L']))
         self.assertEqual(solution['retained'], dict.fromkeys(['GSM8K', 'IFEval']))
 
@@ -129,13 +144,17 @@ class TestContributions(unittest.TestCase):
         self.check_build()
         self.assertIn('Example task', (self.site / 'index.html').read_text())
         extra = Page(self.site / 'tasks/games/example-task/index.html')
-        new_solution = json.loads(extra.files[SOLUTION.replace('checkers', 'example-task')])
+        new_solution = solution_fields(extra.files[SOLUTION.replace('checkers', 'example-task')])
+        self.assertEqual(new_solution['number'], '1')
         self.assertEqual(new_solution['task_version'], '0.7')
         self.assertEqual(new_solution['result'], {'Points': None})
         self.assertEqual(new_solution['retained'], {'Math': None})
         task_page = (self.site / CHECKERS_PAGE).read_text()
         self.assertIn('Example study', task_page)
         self.assertIn('Example run', task_page.split('</table>')[0])
+        self.assertIn('Compute used', task_page.split('</table>')[0])
+        self.assertIn('6 H100 GPU-hours', task_page.split('</table>')[0])
+        self.assertIn('@someone', task_page.split('id="solutions"')[1])
         detail = (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text()
         self.assertIn('9 / 3 / 38', detail)
         self.assertIn('101% <span>/</span> 96%', detail)
@@ -193,13 +212,202 @@ class TestContributions(unittest.TestCase):
         self.write('content/research/checkers.md', fill(self.files['content/research/my-article.md']))
         self.check_build('article path conflicts with a task filter')
 
+    def test_checkers_article_and_opening_figure(self):
+        post = self.preview/'research/temperature-and-checkers/index.html'
+        html = post.read_text()
+        self.assertNotIn('{{white-opening}}', html)
+        title = 'Why did randomness help in checkers?'
+        self.assertIn(f'<h1>{title}</h1>', html)
+        for listing in ('research/index.html', 'research/checkers/index.html', CHECKERS_PAGE):
+            self.assertIn(title, (self.preview/listing).read_text())
+        self.assertIn('<figcaption>We sampled Glimmer’s next move 128 times per position', html)
+        for move in ('h8','b6'):
+            self.assertIn(f'aria-controls="after-{move}"',html)
+            self.assertIn(f'after-{move}', Page(post).ids)
+            self.assertIn(f'../../assets/white-{move}.svg',Page(post).urls)
+        self.assertNotIn('.zip', html)
+        self.assertNotIn('Gemini', html)
+        self.assertNotIn('gemini-4-neon', html)
+        self.assertIn('Reference solution',html)
+        self.assertIn('../../tasks/games/checkers/solutions/gpt-6-3-astra.html', Page(post).urls)
+        self.assertNotIn('human-trained',html)
+
+    def test_temperature_sweep(self):
+        post = self.preview/'research/temperature-and-checkers/index.html'
+        html = post.read_text()
+        self.assertNotIn('{{temperatures}}', html)
+        self.assertLess(html.index('class="sweep"'),html.index('class="comparison third-move"'))
+        self.assertIn('<figcaption>A win earns one point and a draw half a point.', html)
+        self.assertIn('each checkpoint’s original gameplay prompt', html)
+        self.assertIn('reports the first run at T = 0.3.', html)
+        self.assertIn('chart averages all five runs at that temperature', html)
+        self.assertIn('../../tasks/games/checkers/#leaderboard', Page(post).urls)
+        self.assertEqual(html.count('<polyline class="curve-'),2)
+        self.assertEqual(html.count('class="sweep-pick"'),6)
+        self.assertEqual(html.count('class="whisker '),10)
+        self.assertEqual(html.count(' single"'),2)
+        for line in re.findall(r'<polyline class="curve-\d+" points="([^"]+)"',html):
+            self.assertEqual([float(p.split(',')[0]) for p in line.split()],
+                             [0, 12.5, 25, 37.5, 56.25, 100])
+        scores = dict(re.findall(r'data-temp="([^"]+)" data-values="([^"]+)"',html))
+        self.assertEqual(scores, {
+            '0':'0.0 2.0', '0.1':'12.7 9.4', '0.2':'13.3 8.5', '0.3':'13.6 7.3',
+            '0.45':'10.4 5.3', '0.8':'5.4 1.2',
+        })
+
+    def test_temperature_outcomes(self):
+        html = (self.preview/'research/temperature-and-checkers/index.html').read_text()
+        table = html.split('<div class="wdl">', 1)[1].split('</table>', 1)[0]
+        self.assertIn('data-mode="average" aria-pressed="true">Per 50 games</button>', table)
+        self.assertIn('data-mode="total" aria-pressed="false">Totals</button>', table)
+        self.assertIn('aria-label="Runs per checkpoint">Runs</th>', table)
+        self.assertEqual(table.count('scope="row"'), 8)
+        self.assertEqual(table.count('data-total='), 48)
+        rows = dict(re.findall(r'<th scope="row">([\d.]+)</th>(.*?)</tr>', table))
+        self.assertEqual(list(rows), ['0', '0.1', '0.2', '0.3', '0.45', '0.5', '0.8', '1.0'])
+        self.assertEqual(re.findall(r'<tr data-temperature="([^"]+)">', table), list(rows))
+        for temp, row in rows.items():
+            runs = int(re.search(r'<td>(\d+)</td>', row)[1])
+            self.assertEqual(runs, 1 if temp in ('0', '0.5', '1.0') else 5)
+            totals = [int(n) for n in re.findall(r'data-total="(\d+)"', row)]
+            self.assertEqual([sum(totals[:3]), sum(totals[3:])], [50 * runs, 50 * runs])
+            averages = [f'{n / runs:.1f}' for n in totals]
+            self.assertEqual(re.findall(r'data-average="([\d.]+)"', row), averages)
+            self.assertEqual(re.findall(r'<td [^>]+>([\d.]+)</td>', row), averages)
+        self.assertEqual(re.findall(r'data-total="(\d+)"', rows['0.1']),
+                         ['51', '25', '174', '24', '46', '180'])
+
+    def test_temperature_outcomes_must_match_chart(self):
+        path = 'content/research/temperature-outcomes.json'
+        outcomes = json.loads((self.root/path).read_text())
+        outcomes['Reference']['0.1'] = {'W': 52, 'D': 25, 'L': 173}
+        self.write(path, json.dumps(outcomes))
+        self.check_build('Check W/D/L for Reference at temperature 0.1')
+
     def test_unscored_solution_stays_off_leaderboard(self):
         self.solution()
         self.check_build()
         task_page = (self.site / CHECKERS_PAGE).read_text()
         self.assertNotIn('Example run', task_page.split('</table>')[0])
         self.assertIn('Example run', task_page.split('id="solutions"')[1])
+        self.assertIn('Unscored', task_page.split('id="solutions"')[1])
         self.assertIn('Unverified', (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text())
+
+    def test_optional_title_repeated_titles_and_persistent_numbers(self):
+        first = int(solution_fields(self.files[SOLUTION])['number'])
+        self.solution(slug='z-last', title='', result={'W':2,'D':3,'L':45})
+        self.solution(slug='a-first', number=first+4, title='Same title')
+        self.solution(slug='another', number=first+5, title='Same title')
+        self.check_build()
+        page = self.site/CHECKERS_PAGE
+        html = page.read_text()
+        name = f'Solution #{first:03d}'
+        self.assertIn(name, html.split('</table>')[0])
+        listing = html.split('id="solutions"')[1]
+        self.assertEqual(listing.count('Same title'),2)
+        self.assertLess(listing.index(name),listing.index(f'#{first+4:03d}'))
+        self.assertIn(f'#{first+5:03d}', listing)
+        self.assertIn(f'<h1>{name}</h1>',(page.parent/'solutions/z-last.html').read_text())
+        self.assertEqual(solution_fields(Page(page).files[SOLUTION])['number'],str(first+6))
+
+    def test_number_collisions(self):
+        self.solution(slug='first')
+        self.solution(slug='second')
+        self.check_build('duplicate solution number')
+
+    def test_long_form_markdown_and_escaping(self):
+        body = """We tried **two stages**.
+
+## Training
+
+1. Prepare data.
+2. Train with `seed=42`.
+
+### Agent instructions
+
+```text
+First line
+
+Last line
+```
+
+| Step | Accuracy |
+|---|---|
+| 4 | 70% |
+
+![Diagram](https://example.org/diagram.png)
+
+<script>unsafe()</script>
+
+[invalid](javascript:alert)
+
+[logs](https://example.org/logs)
+"""
+        self.solution(body=body, author='<script>author</script>', title='T < 0.1 & T > 1')
+        self.check_build()
+        html = (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text()
+        for token in ('<strong>two stages</strong>', '<h3>Agent instructions</h3>', '<ol>',
+                      '<code>seed=42</code>','First line\n\nLast line','<td>70%</td>',
+                      'src="https://example.org/diagram.png"', 'href="https://example.org/logs"',
+                      '&lt;script&gt;unsafe()', 'T &lt; 0.1 &amp; T &gt; 1'):
+            self.assertIn(token,html)
+        self.assertNotIn('href="javascript:', html)
+        self.assertNotIn('<script>author',html)
+        self.assertNotIn('<script>unsafe',html)
+        self.assertNotIn('two stages',(self.site/CHECKERS_PAGE).read_text())
+
+    def test_assignment_prompt_is_collapsible_and_escaped(self):
+        self.solution(body='```prompt\nPick <one> & **only** one.\n\n</div><script>unsafe()</script>\n```\n')
+        self.check_build()
+        html = (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text()
+        self.assertIn('<details class="assignment" data-prompt="prompt"><summary>Original training assignment</summary>',html)
+        self.assertIn('Pick &lt;one&gt; &amp; **only** one.\n\n&lt;/div&gt;&lt;script&gt;unsafe()&lt;/script&gt;',html)
+        self.assertNotIn('<script>unsafe',html)
+
+    def test_gameplay_prompt_is_separate_from_assignment(self):
+        self.solution(body='```gameplay\nExample board <A> & <B>\n```\n')
+        self.check_build()
+        html = (self.site / 'tasks/games/checkers/solutions/example-run.html').read_text()
+        self.assertIn('data-prompt="gameplay"><summary>Gameplay prompt · first move as Red</summary>',html)
+        self.assertIn('Example board &lt;A&gt; &amp; &lt;B&gt;',html)
+        self.assertNotIn('Original training assignment',html)
+
+    def test_checkers_leaderboard_protocol(self):
+        task = (self.preview / CHECKERS_PAGE).read_text()
+        panel = task.split('id="leaderboard"', 1)[1].split('id="specification"', 1)[0]
+        self.assertIn('original gameplay prompt at T = 0.3', re.sub('<[^>]+>', '', panel))
+        self.assertIn('instructions and board format the checkpoint saw during training', task)
+        self.assertIn('Sample at temperature 0.3 with top-p 1, top-k disabled', task)
+        self.assertIn('Report the first 50-game match, including forfeits.', task)
+        self.assertNotIn('same prompt for every submission', task)
+        self.assertNotIn('temperature 0.45', task)
+        rows = re.findall(r'<tr>(.*?)</tr>', panel.split('<tbody>')[1], re.S)
+        self.assertEqual(len(rows), 4)
+        for row, name, scores in zip(rows, ['Reference solution', 'GPT-6.3 Astra', 'Gemini 4 Neon', 'Glimmer 1.5 baseline'],
+                                     [['15','4','31'], ['4','4','42'], ['0','0','50'], ['—']*3]):
+            self.assertIn(name, row)
+            self.assertEqual(re.findall(r'<td class="score[^"]*">([^<]+)</td>',row), scores)
+        self.assertIn('100% <span>/</span> 100%',rows[-1])
+        self.assertIn('earlier 0/0/50 result predates this protocol',panel)
+
+    def test_pilot_urls_records_and_author_credit(self):
+        base = self.preview / 'tasks/games/checkers'
+        html = (base/'index.html').read_text()
+        for slug, number, name, score in [
+                ('human-baseline','001','Reference solution','15 / 4 / 31'),
+                ('gemini-4-neon','002','Gemini 4 Neon','0 / 0 / 50'),
+                ('gpt-6-3-astra','003','GPT-6.3 Astra','4 / 4 / 42')]:
+            detail = (base/f'solutions/{slug}.html').read_text()
+            self.assertIn(f'Solution #{number}', detail)
+            self.assertIn(f'<h1>{name}</h1>', detail)
+            self.assertIn(score, detail)
+            self.assertIn('by PostPostTrainBench',detail)
+            self.assertIn('Leaderboard · W / D / L',detail)
+            self.assertGreaterEqual(html.count(f'/solutions/{slug}.html'),2)
+        self.assertNotIn('Each frontier LLM',html)
+        self.assertNotIn('Teacher / baseline',html)
+        self.assertIn('Glimmer 1.5 baseline', html.split('</table>')[0])
+        self.assertNotIn('Glimmer 1.5 baseline',html.split('id="solutions"')[1])
 
     def test_reject_invalid_submissions(self):
         for fields, error in [
@@ -208,8 +416,10 @@ class TestContributions(unittest.TestCase):
             ({'result': {'L': 50}}, 'expected result for W, D, L'),
             ({'retained': {'GSM8K': -1, 'IFEval': 90}}, 'nonnegative'),
             ({'task_version': 'unrelated'}, 'task_version'),
-            ({'method': ''}, 'provide text for method'),
-            ({'evidence': 'javascript:alert(1)'}, 'HTTPS link'),
+            ({'author': ''}, 'provide text for author'),
+            ({'number': 0}, 'positive integer'),
+            ({'result': 'not scores'}, 'JSON object'),
+            ({'body': ' '}, 'Markdown write-up'),
         ]:
             with self.subTest(fields=fields):
                 self.solution(**fields)
@@ -222,7 +432,7 @@ class TestContributions(unittest.TestCase):
         self.write('content/research/example.md', self.files['content/research/my-article.md'])
         self.check_build('replace the template prompt')
         (self.root / 'content/research/example.md').unlink()
-        self.write('content/solutions/example.json', '{}')
+        self.write('content/solutions/example.md', 'Example')
         self.check_build('unexpected content path')
 
 

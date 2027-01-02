@@ -3,7 +3,7 @@
   "author": "<Name or GitHub handle>",
   "category": "Games",
   "version": "0.1",
-  "question": "<What should the teacher help the student learn?>",
+  "question": "<What skill should the model learn?>",
   "summary": "<Why is this skill interesting and what can the student do today?>",
   "student": "<Exact starting checkpoint>",
   "student_url": "",

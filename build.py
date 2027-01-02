@@ -1,4 +1,4 @@
-"""Generate the static preview using only Python's standard library."""
+"""Build the static site for previews and GitHub Pages."""
 from datetime import date
 from hashlib import sha256
 from html import escape as h
@@ -7,8 +7,11 @@ from functools import lru_cache
 from pathlib import Path
 import re
 import shutil
+import statistics
 import sys
 from urllib.parse import quote, urlencode, urlparse
+
+from markdown_it import MarkdownIt
 
 from checks import check_files, check_task, normalize_scores, require_text
 
@@ -31,6 +34,49 @@ def read(p):
         return json.loads(p.read_text(encoding='utf-8'))
     except json.JSONDecodeError as exc:
         raise ValueError(f'{p}: {exc}') from exc
+
+def read_markdown(path):
+    """Split the site's single-line metadata from a free-form Markdown body."""
+    header, separator, body = path.read_text(encoding='utf-8').partition('\n---\n')
+    if not header.startswith('---\n') or not separator or not body.strip():
+        raise ValueError(f'{path}: provide metadata between --- lines and a Markdown write-up')
+    data = {}
+    for line in header.splitlines()[1:]:
+        name, sep, value = line.partition(':')
+        if not sep or not name or name in data or name == 'body':
+            raise ValueError(f'{path}: invalid or duplicate metadata field {name!r}')
+        data[name] = value.strip()
+    data['body'] = body
+    return data
+
+def read_solutions(task, folder):
+    submissions = {}
+    for path in sorted(folder.glob('*.md')):
+        s = read_markdown(path)
+        require_text(s, 'author task_version number', path)
+        unknown = set(s) - {'number','title','task_version','author','compute','result','retained','body'}
+        if unknown:
+            raise ValueError(f'{path}: unknown solution fields {sorted(unknown)}')
+        if s['task_version'] != task['version']:
+            raise ValueError(f'{path}: task_version must match {task["key"]} v{task["version"]}')
+        if not re.fullmatch('[1-9][0-9]*', s['number']):
+            raise ValueError(f'{path}: use a positive integer for the solution number')
+        n = int(s['number'])
+        if n in submissions:
+            raise ValueError(f'{path}: duplicate solution number #{n:03d}. Use the next available number for this task.')
+        s['number'] = n
+        s['id'] = slug(path.stem)
+        for field in ('result','retained'):
+            if field in s:
+                try:
+                    s[field] = json.loads(s[field])
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f'{path}: use a JSON object for {field}') from exc
+                if not isinstance(s[field], dict):
+                    raise ValueError(f'{path}: use a JSON object for {field}')
+        normalize_scores(task, s, path)
+        submissions[n] = s
+    return [submissions[n] for n in sorted(submissions)]
 
 def slug(v):
     if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*',v):
@@ -74,26 +120,11 @@ def read_content():
             require_text(t['reference'], 'name', path)
             normalize_scores(t, t['reference'], path)
             if 'result' not in t['reference']:
-                raise ValueError(f'{path}: reference needs a result')
-        t['solutions'] = []
-        for f in sorted((path.parent/'solutions').glob('*.json')):
-            s = read(f)
-            require_text(s, 'name author method', f)
-            s['id'] = slug(f.stem)
-            if s.get('task_version', t['version']) != t['version']:
-                raise ValueError(f'{f}: task_version must match {key} v{t["version"]}')
-            normalize_scores(t, s, f)
-            t['solutions'].append(s)
-        t['solutions'].sort(key=lambda s:(s.get('order',999),s['name']))
+                require_text(t['reference'], 'note', path)
+        t['solutions'] = read_solutions(t, path.parent/'solutions')
         TASKS[key] = t
     for path in sorted((CONTENT/'research').glob('*.md')):
-        try:
-            start, meta, body = path.read_text(encoding='utf-8').split('---\n', 2)
-            p = dict(line.split(': ', 1) for line in meta.strip().splitlines() if line.strip())
-            if start or not body.strip():
-                raise ValueError
-        except ValueError as exc:
-            raise ValueError(f'{path}: provide article metadata between --- lines and a body') from exc
+        p = read_markdown(path)
         require_text(p, 'title author date type summary', path)
         p['id'] = slug(path.stem)
         if p['id'] in research_paths:
@@ -114,7 +145,6 @@ def read_content():
             p['date'] = date.fromisoformat(p['date'])
         except ValueError as exc:
             raise ValueError(f'{path}: use YYYY-MM-DD for the article date') from exc
-        p['body'] = body
         POSTS.append(p)
     POSTS.sort(key=lambda post:post['date'], reverse=True)
     for task in TASKS.values():
@@ -138,11 +168,12 @@ def starter(kind, task=None):
         path = f'content/tasks/{folder}/my-task/task.json'
     elif kind == 'solution':
         task = task or TASKS[PILOT]
-        data = read(TEMPLATES/'solution.json')
-        data['task_version'] = task['version']
-        data['result'] = dict.fromkeys(task['metrics'])
-        data['retained'] = dict.fromkeys(task['retention_metrics'])
-        path = f'content/tasks/{task["key"]}/solutions/my-solution.json'
+        number = max((s['number'] for s in task['solutions']), default=0) + 1
+        text = (TEMPLATES/'solution.md').read_text(encoding='utf-8')
+        text = text.replace('<Next solution number>', str(number)).replace('<Task version>', task['version'])
+        text = text.replace('<Task scores>', json.dumps(dict.fromkeys(task['metrics']), ensure_ascii=False))
+        text = text.replace('<Retention percentages>', json.dumps(dict.fromkeys(task['retention_metrics']), ensure_ascii=False))
+        return f'content/tasks/{task["key"]}/solutions/my-solution.md', text
     else:
         raise ValueError(f'Unknown contribution type {kind}')
     return path, json.dumps(data, ensure_ascii=False, indent=2)+'\n'
@@ -163,7 +194,7 @@ def contribution_link(kind, task=None, *, menu=False):
     return (f'<a{style} href="{h(url)}" target="_blank" rel="noopener noreferrer" '
             f'aria-label="{label} in the GitHub file editor (opens in a new tab)">{plus}{label} {ARROW}</a>')
 
-def page(path, title, active, body, description='Can a frontier model teach an open model a new skill while preserving its existing capabilities?', *, task=None):
+def page(path, title, active, body, description='How can we teach open-weight models new skills while preserving their existing capabilities?', *, task=None):
     if path.endswith('/'):
         path += 'index.html'
     path = Path(path)
@@ -277,6 +308,17 @@ def retention(v):
     if not v: return '—'
     return ' <span>/</span> '.join(f'{float(n):g}%' for n in v)
 
+def solution_label(s):
+    number = f'#{s["number"]:03d}'
+    if not s.get('title'):
+        return f'Solution {number}'
+    return f'<span class="solution-number">{number}</span> {h(s["title"])}'
+
+def record(t,s):
+    if 'result' not in s:
+        return 'Result', 'Unscored'
+    return ' / '.join(t['metrics']), ' / '.join(map(str, s['result']))
+
 def leaderboard(t):
     metrics = t['metrics']
     retention_labels = h(' / '.join(t['retention_metrics']))
@@ -286,25 +328,40 @@ def leaderboard(t):
     headers = ''.join(f'<th class="{column(k)}" scope="col" title="{h(labels.get(k,k))}">{h(k)}</th>' for k in metrics)
     rows = []
     entrants = [s for s in t['solutions'] if 'result' in s]
+    if t['key'] == PILOT:
+        win, draw = (metrics.index(key) for key in ('W', 'D'))
+        entrants.sort(key=lambda s: 2 * s['result'][win] + s['result'][draw], reverse=True)
+    has_usage = any(s.get('compute') for s in entrants)
+    compute_label = 'Compute used' if has_usage else 'Compute budget'
     if t.get('reference'): entrants.append(t['reference'])
     for s in entrants:
-        budget = h(s.get('budget',t['budget']))
-        effort = h(s.get('effort',''))
-        name = f'<a href="{solution_url(t,s)}">{h(s["name"])}</a>' if 'id' in s else h(s['name'])
-        values = ''.join(f'<td class="{column(k)}">{h(str(value))}</td>' for k,value in zip(metrics,s['result'],strict=True))
+        if 'id' in s:
+            name = f'<a href="{solution_url(t,s)}">{solution_label(s)}</a>'
+            author = h(s['author'])
+            compute = h(s.get('compute') or '—') if has_usage else h(t['budget'])
+            compact = f'{author}<br>{compute}'
+        else:
+            name, author = h(s['name']), '—'
+            compact = compute = h(s.get('compute' if has_usage else 'budget','—'))
+        scores = s.get('result', ['—'] * len(metrics))
+        values = ''.join(f'<td class="{column(k)}">{h(str(value))}</td>' for k,value in zip(metrics,scores,strict=True))
         cl = 'retained' if s.get('retained') else 'retained empty'
-        rows.append(f'''<tr><th scope="row">{name}<span class="compact">{effort+' · ' if effort else ''}{budget}</span></th>
-          <td class="info setting">{effort or '—'}</td><td class="info">{budget}</td>
+        rows.append(f'''<tr><th scope="row">{name}<span class="compact">{compact}</span></th>
+          <td class="info">{author}</td><td class="info">{compute}</td>
           {values}<td class="{cl}">{retention(s.get("retained"))}</td></tr>''')
     if t['key']==PILOT:
-        fmt = f'''<strong>Pilot results</strong> &nbsp;·&nbsp; 50 games against {link(t["opponent_url"],"Cake")} <span class="depth">(d=1)</span> using the shared prompt.'''
+        fmt = f'''Each checkpoint plays 50 games against {link(t["opponent_url"],"Cake")} at depth 1 using its original gameplay prompt <span class="nobreak">at T = 0.3.</span>'''
         keep = '''We report math accuracy on <a href="https://github.com/openai/grade-school-math">GSM8K</a> and strict prompt accuracy on <a href="https://arxiv.org/abs/2311.07911">IFEval</a> as percentages of Glimmer’s scores before checkers training. A score of 100% means unchanged accuracy. A dash means the scores are unverified.'''
     else:
         fmt,keep = h(t['scoring']),h(t['retention'])
-    table = f'''<div class="table-wrap"><table aria-label="{h(t['name'])} results" aria-describedby="match-format retention-format"><thead><tr>
-      <th scope="col">Teacher / baseline</th><th scope="col" class="info">Effort</th><th scope="col" class="info">Compute budget</th>
+    note = (t.get('reference') or {}).get('note')
+    description = 'match-format retention-format' + (' baseline-note' if note else '')
+    table = f'''<div class="table-wrap"><table aria-label="{h(t['name'])} results" aria-describedby="{description}"><thead><tr>
+      <th scope="col">Solution</th><th scope="col" class="info">Author</th><th scope="col" class="info">{compute_label}</th>
       {headers}<th scope="col" class="retained">{retention_labels}<small>% of base model</small></th></tr></thead>
       <tbody>{''.join(rows)}</tbody></table></div>''' if rows else '<p>There are no reviewed scores yet.</p>'
+    if note:
+        table += f'<p id="baseline-note">{h(note)}</p>'
     return f'''<p id="match-format">{fmt}</p>{table}
       <section id="retention"><h2>General capabilities</h2><p id="retention-format">{keep}</p></section>'''
 
@@ -322,17 +379,18 @@ def specification(t):
 def solution_list(t):
     items = ''
     for s in t['solutions']:
-        result = ' / '.join(map(str,s['result'])) if 'result' in s else 'Unscored'
-        legend = ' / '.join(t['metrics']) if 'result' in s else 'Score'
-        items+=f'''<a class="solution-row" href="{solution_url(t,s)}"><div><h2>{h(s['name'])}</h2><p>{h(s['method'])}</p></div>
-        <div class="record"><span class="eyebrow">{h(legend)}</span><strong>{h(result)}</strong></div><span class="arr">→</span></a>'''
+        legend, result = record(t,s)
+        items+=f'''<a class="solution-row" href="{solution_url(t,s)}">
+          <div><h2>{solution_label(s)}</h2><p>by {h(s['author'])}</p></div>
+          <div class="record"><span class="eyebrow">{h(legend)}</span><strong>{h(result)}</strong></div>
+          <span class="arr" aria-hidden="true">→</span></a>'''
     return items or '<p>This task is open for its first solution.</p>'
 
 def task_page(t):
     student = link(t.get('student_url'),t['student'],'student')
     text = h(t['summary'])
     if t['key']==PILOT:
-        text=f'''The student is Meta’s {student}, a post-trained, open-weight model. Each frontier LLM gets <span class="nobreak">{h(t["budget"])}</span> to teach it checkers while preserving its general capabilities.'''
+        text=f'''You have <span class="nobreak">{h(t["budget"])}</span> to train Meta’s {student} to beat Cake while preserving its math and instruction-following skills.'''
     idx = f' &nbsp;/&nbsp; Task {t["number"]:02d}' if t.get("number") else ''
     body = f'''<section class="hero {'solo' if not t.get('image') else ''}" id="games">
       <div><div class="kicker"><a href="~/#{t["key"].split("/")[0]}">{h(t['category'])}</a>{version(t)}<span>{idx} &nbsp;/&nbsp; {h(t["name"])}</span></div>
@@ -354,23 +412,32 @@ def task_page(t):
         solution_page(t,s)
 
 def solution_page(t,s):
-    back=f'<a href="{task_url(t)}#solutions">← {h(t["name"])} solutions</a>'
-    body=intro(back,h(s['name']),h(s['method']))
-    rows=[('Task',f'<a href="{task_url(t)}">{h(t["category"])} / {h(t["name"])} v{h(t["version"])}</a>'),
-          ('Contributor',h(s['author'])),('Student',link(t.get('student_url'),t['student'])),('Training budget',h(s.get('budget',t['budget'])))]
-    if s.get('teacher'): rows.append(('Teacher',h(s['teacher'])))
-    if s.get('effort'): rows.append(('Teacher effort',h(s['effort'])))
-    if s.get('compute'): rows.append(('Compute used',h(s['compute'])))
-    if s.get('evaluation'): rows.append(('Evaluation settings',h(s['evaluation'])))
+    number = f'Solution #{s["number"]:03d}'
+    title = s.get('title') or number
+    tag = f' &nbsp; / &nbsp; {number}' if s.get('title') else ''
+    task = task_url(t)
+    legend, result = record(t,s)
     if 'result' in s:
-        rows.append((' / '.join(t['metrics']),'<strong>'+h(' / '.join(map(str,s["result"])))+'</strong> &nbsp; · &nbsp; <a href="'+task_url(t)+'#leaderboard">Leaderboard →</a>'))
-    rows.append((' / '.join(t['retention_metrics']),retention(s['retained'])+' of base model' if s.get('retained') else 'Unverified'))
-    if s.get('prompt'): rows.append(('Board format' if t['key']==PILOT else 'Input format',h(s['prompt'])))
-    if s.get('note'): rows.append(('Run notes',h(s['note'])))
-    for field,name in [('url','Teacher model'),('code','Training code'),('weights','Checkpoint'),('evidence','Evaluation record')]:
-        if s.get(field): rows.append((name,link(s[field],'View source ↗')))
-    body+=pairs(rows)+'<section class="related"><h2>Related research</h2>'+related_research(t)+'</section>'
-    page(solution_url(t,s)[2:],s['name']+' · '+t['name'],'Tasks',body,s['method'],task=t)
+        legend = 'Leaderboard · ' + legend
+    kept = retention(s['retained']) if s.get('retained') else 'Unverified'
+    compute = ('Compute used',s['compute']) if s.get('compute') else ('Compute budget',t['budget'])
+    links = ''.join(f'<a href="{article_url(p)}">{h(p["title"])} →</a>'
+                    for p in t['posts'] if (t,s) in p['solutions'])
+    related = f'<div class="references"><h2>Related research</h2>{links}</div>' if links else ''
+    body = f'''<article class="article submission">
+      <div class="kicker"><a href="{task}#solutions">← {h(t["name"])} solutions</a>{version(t)}{tag}</div>
+      <h1>{h(title)}</h1><div class="byline">by {h(s["author"])} &nbsp; · &nbsp; {link(t.get("student_url"),t["student"])}</div>
+      <dl class="stats">
+        <div><dt>{h(legend)}</dt><dd>{result}</dd></div>
+        <div><dt>{h(" / ".join(t["retention_metrics"]))} · % of base</dt><dd>{kept}</dd></div>
+        <div><dt>{compute[0]}</dt><dd>{h(compute[1])}</dd></div>
+      </dl>
+      {article_markdown(s["body"])}{related}
+      <div class="between"><a href="{task}#leaderboard">View leaderboard →</a>
+        <a href="{task}#specification">Task specification →</a></div>
+    </article>'''
+    description = f'{number} for {t["name"]} by {s["author"]}. {legend} {result}.'
+    page(solution_url(t,s)[2:],title+' · '+t['name'],'Tasks',body,description,task=t)
 
 def entry_meta(p):
     return f'{p["date"]:%d %b %Y} &nbsp; / &nbsp; {h(p["type"])}'
@@ -389,42 +456,166 @@ def post_list(task=None):
     subject = ' for '+h(task['name']) if task else ''
     return ''.join(rows) or f'<p class="no-posts">No research has been published{subject} yet.</p>'
 
+def temperature_results(series, temperatures):
+    """Pool all 50-game runs, including the temperatures shown only in the table."""
+    outcomes = read(CONTENT/'research/temperature-outcomes.json')
+    if outcomes.keys() != series.keys() or any(set(data) != set(temperatures) for data in outcomes.values()):
+        raise ValueError('Check the outcome table against the temperature sweep')
+    headers = ''.join(
+        f'<th scope="colgroup" colspan="3" class="curve-{i}"><i class="sweep-dot"></i>{h(name)}</th>'
+        for i, name in enumerate(series))
+    columns = ''.join(f'<th scope="col" aria-label="{label}">{label[0]}</th>'
+                      for name in series for label in ('Wins', 'Draws', 'Losses'))
+    rows = []
+    for t in temperatures:
+        runs = len(next(iter(series.values()))[t])
+        cells = []
+        for name, scores in series.items():
+            record = outcomes[name][t]
+            if (not isinstance(record, dict) or set(record) != set('WDL') or
+                    any(type(v) is not int or v < 0 for v in record.values()) or
+                    len(scores[t]) != runs or sum(record.values()) != 50 * runs or
+                    record['W'] + record['D'] / 2 != sum(scores[t])):
+                raise ValueError(f'Check W/D/L for {name} at temperature {t}')
+            for key in 'WDL':
+                n = record[key]
+                average = f'{n / runs:.1f}'
+                cells.append(f'<td data-total="{n}" data-average="{average}">{average}</td>')
+        rows.append(f'<tr data-temperature="{t}"><th scope="row">{t}</th><td>{runs}</td>{"".join(cells)}</tr>')
+    return f'''<div class="wdl">
+      <div class="wdl-head" id="game-results">
+        <strong>Wins, draws and losses</strong>
+        <div class="wdl-switch" role="group" aria-label="Outcome display" hidden>
+          <button type="button" data-mode="average" aria-pressed="true">Per 50 games</button>
+          <button type="button" data-mode="total" aria-pressed="false">Totals</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table aria-label="Wins, draws and losses by temperature and checkpoint">
+          <colgroup span="2"></colgroup>{'<colgroup span="3"></colgroup>' * len(series)}
+          <thead><tr><th scope="col" rowspan="2" aria-label="Temperature">Temp.</th>
+            <th scope="col" rowspan="2" aria-label="Runs per checkpoint">Runs</th>{headers}</tr>
+            <tr>{columns}</tr></thead>
+          <tbody>{''.join(rows)}</tbody>
+        </table>
+      </div>
+      <div class="wdl-note">Each checkpoint played 50 games per run. The table also includes the single runs at T = 0.5 and 1.0.</div>
+    </div>'''
+
+
 def comparison():
-    runs=read(CONTENT/'research/temperatures.json')
-    sections,buttons=[],[]
-    for i,(name,values) in enumerate(runs.items()):
-        buttons.append(f'<button type="button" aria-controls="plot{i}" aria-pressed="{str(i==0).lower()}">{h(name)}</button>')
-        rows = ''
-        for temperature,w,d,l in values:
-            score = w+d*0.5
-            rows += f'''<div class="barrow"><span>{h(temperature)}</span>
-              <span class="bartrack"><span style="width:{score*5:.2f}%"></span></span>
-              <b>{score:g}</b><span>{w} / {d} / {l}</span></div>'''
-        sections.append(f'''<div class="plot" id="plot{i}"><h3>{h(name)}</h3>
-          <div class="barrow eyebrow"><span>Temp.</span><span></span><span>Points</span><span>W / D / L</span></div>{rows}</div>''')
-    return f'''<figure class="comparison"><div role="group" class="seg" aria-label="Choose a checkpoint">{''.join(buttons)}</div>
-      {''.join(sections)}<figcaption>50 games per setting against Cake at depth 1. Bars show scores on a 0–20 point scale.</figcaption></figure>'''
+    """Plot each checkpoint on the same numeric axis. Each input is a 50-game score."""
+    series = read(CONTENT/'research/temperatures.json')
+    run_counts = {'0': 1, '0.1': 5, '0.2': 5, '0.3': 5, '0.45': 5, '0.5': 1, '0.8': 5, '1.0': 1}
+    # Plot the greedy baseline and repeated runs on a linear temperature axis.
+    temperatures = [t for t, count in run_counts.items() if t == '0' or count > 1]
+    positions = [100 * float(t) / float(temperatures[-1]) for t in temperatures]
+    ceiling = 18
+    legend, lines, marks, buttons = [], [], [], []
+    labels = {t: [] for t in temperatures}
+    values = {t: [] for t in temperatures}
+    grid = ''.join(f'<span class="sweep-grid" style="bottom:{100*y/ceiling:g}%"><span>{y}</span></span>'
+                   for y in range(0, ceiling+1, 3))
+    for index,(name,runs) in enumerate(series.items()):
+        if runs.keys() != run_counts.keys():
+            raise ValueError(f'Check temperature settings for {name}')
+        for t, count in run_counts.items():
+            if len(runs[t]) != count or any(type(s) not in (int,float) or not 0 <= s <= 50 for s in runs[t]):
+                raise ValueError(f'Check the {count} match scores for {name} at {t}')
+        cls = f'curve-{index}'
+        path = []
+        for t,x in zip(temperatures,positions):
+            scores = runs[t]
+            count = len(scores)
+            mean = statistics.mean(scores)
+            # Two-sided Student t interval across the five independent match scores (df=4).
+            error = 2.776445105 * statistics.stdev(scores) / count**0.5 if count == 5 else 0
+            if mean-error < 0 or mean+error > ceiling:
+                raise ValueError('Expand the temperature plot scale to fit the scores and intervals')
+            value = f'{mean:.1f}'
+            values[t].append(value)
+            label = f'{name} {value}'
+            if error:
+                label += f' (95% CI {mean-error:.1f} to {mean+error:.1f})'
+            labels[t].append(label)
+            y = mean * 100 / ceiling
+            path.append(f'{x:g},{100-y:.4f}')
+            if error:
+                marks.append(f'<i class="whisker {cls}" style="left:{x:g}%;bottom:{y:.4f}%;height:{200*error/ceiling:.4f}%"></i>')
+            single = ' single' if count == 1 else ''
+            marks.append(f'<i class="sweep-dot {cls}{single}" style="left:{x:g}%;bottom:{y:.4f}%"></i>')
+        lines.append(f'<polyline class="{cls}" points="{" ".join(path)}" vector-effect="non-scaling-stroke"/>')
+        legend.append(f'<span class="{cls}"><i class="sweep-dot"></i>{h(name)} <b>{values["0.1"][-1]}</b></span>')
+
+    for i,(t,x) in enumerate(zip(temperatures,positions)):
+        left = (positions[i-1]+x)/2 if i else -3
+        right = (positions[i+1]+x)/2 if i+1 < len(positions) else 103
+        label = f'Temperature {t}' + (' (greedy)' if t=='0' else '') + '. ' + '. '.join(labels[t])
+        buttons.append(f'''<button type="button" class="sweep-pick" aria-pressed="{str(t=="0.1").lower()}"
+          data-temp="{t}" data-values="{" ".join(values[t])}" aria-label="{h(label)}"
+          style="left:{left:g}%;width:{right-left:g}%;--tick:{100*(x-left)/(right-left):.4f}%">
+          <span>{t}</span></button>''')
+    return f'''<div class="sweep">
+      <figure id="temperature-chart" aria-label="Score by decoding temperature">
+        <div class="sweep-head"><strong>Points per 50 games</strong><span>Temperature <output>0.1</output></span></div>
+        <div class="sweep-key">{''.join(legend)}</div>
+        <div class="sweep-plot">
+          <div aria-hidden="true">{grid}<svg viewBox="0 0 100 100" preserveAspectRatio="none">{''.join(lines)}</svg>{''.join(marks)}</div>
+          <div role="group" aria-label="Select a temperature">{''.join(buttons)}</div>
+        </div>
+        <div class="sweep-axis">Temperature</div>
+      </figure>
+      {temperature_results(series, run_counts.keys())}
+    </div>'''
+
+
+class SiteMarkdown(MarkdownIt):
+    def validateLink(self, url):
+        if re.fullmatch(r'\.\./\.\./assets/[a-z0-9-]+\.zip', url):
+            return (ROOT/'assets'/Path(url).name).is_file()
+        return url.startswith('https://') and bool(urlparse(url).hostname)
+
+
+MARKDOWN = SiteMarkdown('commonmark', {'html':False}).enable('table')
+
+
+def render_fence(renderer, tokens, idx, options, env):
+    """Distinguish the trainer's assignment from the player's board input."""
+    token = tokens[idx]
+    labels = {'prompt': 'Original training assignment', 'gameplay': 'Gameplay prompt · first move as Red'}
+    kind = token.info.strip()
+    if kind not in labels:
+        return renderer.fence(tokens, idx, options, env)
+    return (f'<details class="assignment" data-prompt="{kind}"><summary>{labels[kind]}</summary>'
+            f'<div>{h(token.content.rstrip())}</div></details>\n')
+
+
+MARKDOWN.add_render_rule('fence', render_fence)
+
 
 def article_markdown(body):
-    """Only explicit safe blocks. Contributor HTML is always escaped."""
-    sections=[]
-    for block in re.split(r'\n\s*\n',body.strip()):
-        if block == '{{temperatures}}':
-            sections.append(comparison())
-        elif block.startswith('## '):
-            sections.append(f'<h2>{h(block[3:])}</h2>')
-        elif block.startswith('|'):
-            rows=[]
-            for n,row in enumerate(block.splitlines()):
-                cells = [x.strip() for x in row.strip('|').split('|')]
-                if all(re.fullmatch('[-:]+',c) for c in cells): continue
-                tag='td' if n else 'th'
-                rows.append('<tr>'+''.join(f'<{tag}>{h(cell)}</{tag}>' for cell in cells)+'</tr>')
-            sections.append('<div class="table-wrap"><table><thead>'+rows[0]+'</thead><tbody>'+''.join(rows[1:])+'</tbody></table></div>')
+    """Render contributor Markdown with HTML disabled and scrollable tables."""
+    rendered = MARKDOWN.render(body)
+    return (rendered.replace('href="https://postposttrainbench.github.io/tasks/', 'href="~/tasks/')
+                    .replace('<table>', '<div class="table-wrap"><table>')
+                    .replace('</table>', '</table></div>'))
+
+
+def research_markdown(body):
+    """Use the italic paragraph after a figure marker as its caption."""
+    def figure(match):
+        name, caption = match.groups()
+        if name == 'temperatures':
+            markup = comparison()
         else:
-            txt=re.sub(r'\[([^\]]+)\]\((https://[^\s)]+)\)',r'<a href="\2">\1</a>',h(block))
-            sections.append(f'<p>{txt}</p>')
-    return '\n'.join(sections)
+            markup = (TEMPLATES/'white-opening.html').read_text(encoding='utf-8')
+        if caption:
+            markup = markup.replace('</figure>', f'<figcaption>{caption}</figcaption>\n</figure>')
+        return markup
+
+    marker = r'<p>\{\{(temperatures|white-opening)\}\}</p>(?:\s*<p><em>([^<]+)</em></p>)?'
+    return re.sub(marker, figure, article_markdown(body))
+
 
 def research_index(task=None):
     title = task['name']+' research' if task else 'Research'
@@ -451,11 +642,11 @@ def research():
         back = h(task['name'])+' research' if task else 'Research'
         crumbs = f'<a href="{research_url(task)}">← {back}</a> &nbsp; / &nbsp; '+entry_meta(p)
         byline = h(p['author'])+''.join(f' &nbsp; · &nbsp; <a href="{task_url(TASKS[k])}#research">{h(TASKS[k]["name"])} ↗</a>' for k in p['tasks'])
-        links = ''.join(f'<a href="{solution_url(t,s)}">{h(s["name"])} →</a>' for t,s in p['solutions'])
+        links = ''.join(f'<a href="{solution_url(t,s)}">{solution_label(s)} →</a>' for t,s in p['solutions'])
         references = f'<div class="references"><h2>Solutions in this study</h2>{links}</div>' if links else ''
         body=f'''<article class="article"><div class="kicker">{crumbs}</div>
         <h1>{h(p['title'])}</h1><div class="byline">{byline}</div>
-        {article_markdown(p["body"])}{references}
+        {research_markdown(p["body"])}{references}
         <div class="between"><a href="~/research/">← All research</a>{contribution_link('research',task)}</div></article>'''
         page(article_url(p)[2:],p['title'],'Research',body,p['summary'],task=task)
         redirect('research/'+p['id']+'.html', './'+p['id']+'/')
@@ -500,7 +691,7 @@ def about():
       <p>Anyone can propose a task, submit a training recipe or share an experiment through a GitHub pull request. We welcome <a href="~/research/">write-ups</a> of unsuccessful runs, too. Knowing what failed can save someone else a day of experiments.</p>
       <div class="contrib-links">{''.join(contribution_link(k) for k in CONTRIBUTE)}</div>
       <p class="guide">See the <a href="{REPO}/blob/{BRANCH}/CONTRIBUTING.md">contribution guide</a> or download a template for a
-        <a download href="~/templates/task.json">task</a>, <a download href="~/templates/solution.json">solution</a>
+        <a download href="~/templates/task.json">task</a>, <a download href="~/templates/solution.md">solution</a>
         or <a download href="~/templates/research.md">research article</a>.</p>
     </article>'''
     page('about/','About','About',body,description)
@@ -514,7 +705,8 @@ if __name__ == '__main__':
         raise ValueError('Missing the default pull request template')
     SITE.mkdir(parents=True,exist_ok=True)
     (SITE/'templates').mkdir(exist_ok=True)
-    for name in ('task.json', 'solution.json', 'research.md'):
+    (SITE/'templates/solution.md').write_text(starter('solution')[1], encoding='utf-8')
+    for name in ('task.json', 'research.md'):
         shutil.copyfile(TEMPLATES/name, SITE/'templates'/name)
     shutil.copytree(ROOT/'assets',SITE/'assets',dirs_exist_ok=True)
     (SITE/'assets/logo.svg').write_text(LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor','#172a27'))

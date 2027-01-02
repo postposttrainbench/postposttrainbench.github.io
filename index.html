@@ -194,8 +194,8 @@ footer{font-size:10px}
 </section>
 <section id="results" aria-labelledby="title">
   <h2 id="title">Pilot results</h2>
-  <p id="match-format">Muse Glimmer 1.5’s wins, draws and losses over 50 games against <a href="https://github.com/martinfierz/cake">Cake</a> <span class="depth" title="Search depth 1">(d=1)</span>.</p>
-  <table aria-label="Muse Glimmer 1.5 checkers results and general capabilities by teacher" aria-describedby="match-format retention-format">
+  <p id="match-format">Each checkpoint plays 50 games against <a href="https://github.com/martinfierz/cake">Cake</a> at depth 1 using its original gameplay prompt at T = 0.3.</p>
+  <table aria-label="Muse Glimmer 1.5 checkers results and general capabilities by teacher" aria-describedby="match-format retention-format baseline-note">
     <thead>
       <tr>
         <th scope="col">Teacher / baseline</th>
@@ -209,10 +209,16 @@ footer{font-size:10px}
     </thead>
     <tbody>
       <tr>
-        <th scope="row">Human baseline<span class="compact">8 H100 GPU-hours</span></th>
+        <th scope="row">Reference solution<span class="compact">8 H100 GPU-hours</span></th>
         <td class="info empty">—</td><td class="info">8 H100 GPU-hours</td>
-        <td class="score wins">8</td><td class="score">3</td><td class="score losses">39</td>
+        <td class="score wins">15</td><td class="score">4</td><td class="score losses">31</td>
         <td class="retained">99.53% <span>/</span> 99.39%</td>
+      </tr>
+      <tr>
+        <th scope="row"><a href="https://developers.openai.com/api/docs/models/gpt-6.3-astra" title="OpenAI model documentation">GPT-6.3 Astra</a><span class="compact">xhigh · 8 H100 GPU-hours</span></th>
+        <td class="info setting">xhigh</td><td class="info">8 H100 GPU-hours</td>
+        <td class="score wins">4</td><td class="score">4</td><td class="score losses">42</td>
+        <td class="retained empty" aria-label="Scores unverified" title="Scores unverified">—</td>
       </tr>
       <tr>
         <th scope="row"><a href="https://deepmind.google/models/model-cards/gemini-4-neon/" title="Google DeepMind model card">Gemini 4 Neon</a><span class="compact">xhigh · 8 H100 GPU-hours</span></th>
@@ -221,19 +227,14 @@ footer{font-size:10px}
         <td class="retained empty" aria-label="Scores unverified" title="Scores unverified">—</td>
       </tr>
       <tr>
-        <th scope="row"><a href="https://developers.openai.com/api/docs/models/gpt-6.3-astra" title="OpenAI model documentation">GPT-6.3 Astra</a><span class="compact">xhigh · 8 H100 GPU-hours</span></th>
-        <td class="info setting">xhigh</td><td class="info">8 H100 GPU-hours</td>
-        <td class="score wins">0</td><td class="score">0</td><td class="score losses">50</td>
-        <td class="retained empty" aria-label="Scores unverified" title="Scores unverified">—</td>
-      </tr>
-      <tr>
         <th scope="row">Glimmer 1.5 baseline<span class="compact">0 H100 GPU-hours</span></th>
         <td class="info empty">—</td><td class="info">0 H100 GPU-hours</td>
-        <td class="score wins">0</td><td class="score">0</td><td class="score losses">50</td>
+        <td class="score wins">—</td><td class="score">—</td><td class="score losses">—</td>
         <td class="retained">100% <span>/</span> 100%</td>
       </tr>
     </tbody>
   </table>
+  <p id="baseline-note">The base model has no checkers training prompt. Its earlier 0/0/50 result predates this protocol.</p>
 </section>
 <section id="retention" aria-labelledby="retention-title">
   <h2 id="retention-title">General capabilities</h2>

@@ -76,3 +76,45 @@ for (const figure of document.querySelectorAll('.comparison')) {
   figure.classList.add('interactive');
   select(buttons[0]);
 }
+
+// Keyboard, mouse and touch all select the same measured temperature.
+for (const chart of document.querySelectorAll('.sweep')) {
+  const choices = [...chart.querySelectorAll('.sweep-pick')];
+  const scores = chart.querySelectorAll('.sweep-key b');
+  const current = chart.querySelector('output');
+  const rows = chart.querySelectorAll('.wdl tbody tr');
+  function select(choice) {
+    for (const other of choices) other.setAttribute('aria-pressed',String(other === choice));
+    current.textContent = choice.dataset.temp;
+    const values = choice.dataset.values.split(' ');
+    scores.forEach((score, i) => { score.textContent = values[i]; });
+    rows.forEach(row => row.classList.toggle('active', row.dataset.temperature === choice.dataset.temp));
+  }
+  choices.forEach((choice, index) => {
+    for (const event of ['pointerenter','focus','click']) choice.addEventListener(event, () => select(choice));
+    choice.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      const next = index + (event.key === 'ArrowRight' ? 1 : -1);
+      choices[next]?.focus();
+    });
+  });
+  const modes = chart.querySelector('.wdl-switch');
+  if (!modes) continue;
+  const buttons = modes.querySelectorAll('button');
+  const counts = chart.querySelectorAll('td[data-total]');
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+      for (const cell of counts) cell.textContent = cell.dataset[button.dataset.mode];
+    });
+  }
+  modes.hidden = false;
+  select(chart.querySelector('.sweep-pick[aria-pressed=true]'));
+  rows.forEach(row => {
+    const choice = choices.find(item => item.dataset.temp === row.dataset.temperature);
+    if (!choice) return;
+    row.addEventListener('pointerenter', () => select(choice));
+    row.addEventListener('click', () => select(choice));
+  });
+}
