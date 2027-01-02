@@ -220,7 +220,8 @@ class TestContributions(unittest.TestCase):
         self.assertIn(f'<h1>{title}</h1>', html)
         for listing in ('research/index.html', 'research/checkers/index.html', CHECKERS_PAGE):
             self.assertIn(title, (self.preview/listing).read_text())
-        self.assertIn('<figcaption>We sampled Glimmer’s next move 128 times per position', html)
+        self.assertIn('<figcaption>For each position, we sampled 128 moves from '
+                      '<a href="../../tasks/games/checkers/solutions/human-baseline.html">Solution #001</a>', html)
         for move in ('h8','b6'):
             self.assertIn(f'aria-controls="after-{move}"',html)
             self.assertIn(f'after-{move}', Page(post).ids)
@@ -228,8 +229,16 @@ class TestContributions(unittest.TestCase):
         self.assertNotIn('.zip', html)
         self.assertNotIn('Gemini', html)
         self.assertNotIn('gemini-4-neon', html)
-        self.assertIn('Reference solution',html)
-        self.assertIn('../../tasks/games/checkers/solutions/gpt-6-3-astra.html', Page(post).urls)
+        self.assertNotIn('Reference solution', html)
+        self.assertNotIn('reference checkpoint', html)
+        for slug, label in [('human-baseline', 'Solution #001'), ('gpt-6-3-astra', 'Solution #003')]:
+            url = f'../../tasks/games/checkers/solutions/{slug}.html'
+            link = f'<a href="{url}">{label}</a>'
+            for start, end in [('<article', '</p>'), ('class="sweep-key"', '</div>'),
+                               ('class="wdl"', '</thead>'), ('Playing from 157 openings', '</table>')]:
+                section = html.split(start, 1)[1].split(end, 1)[0]
+                self.assertIn(link, section)
+            self.assertIn(url, html.split('Solutions in this study')[1])
         self.assertNotIn('human-trained',html)
 
     def test_temperature_sweep(self):
@@ -240,8 +249,12 @@ class TestContributions(unittest.TestCase):
         self.assertIn('<figcaption>A win earns one point and a draw half a point.', html)
         self.assertNotIn('each checkpoint’s original gameplay prompt', html)
         self.assertNotIn('../../tasks/games/checkers/#leaderboard', Page(post).urls)
-        self.assertLess(html.index('class="wdl"'), html.index('Every game started from the standard position.'))
-        self.assertLess(html.index('It lost all 50 games.'), html.index('To see how much the opening mattered'))
+        sections = ['class="wdl"', 'Two positions in 50 games', 'An example from White’s third move',
+                    'class="comparison third-move"', 'Solution #003</a> made the same third move', 'Playing from 157 openings']
+        positions = [html.index(section) for section in sections]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('between 38 and 43 distinct positions', html)
+        self.assertIn('Solution #003</a> reached between 16 and 20', html)
         self.assertEqual(html.count('<polyline class="curve-'),2)
         self.assertEqual(html.count('class="sweep-pick"'),6)
         self.assertEqual(html.count('class="whisker '),10)
@@ -280,9 +293,9 @@ class TestContributions(unittest.TestCase):
     def test_temperature_outcomes_must_match_chart(self):
         path = 'content/research/temperature-outcomes.json'
         outcomes = json.loads((self.root/path).read_text())
-        outcomes['Reference']['0.1'] = {'W': 52, 'D': 25, 'L': 173}
+        outcomes['human-baseline']['0.1'] = {'W': 52, 'D': 25, 'L': 173}
         self.write(path, json.dumps(outcomes))
-        self.check_build('Check W/D/L for Reference at temperature 0.1')
+        self.check_build('Check W/D/L for human-baseline at temperature 0.1')
 
     def test_unscored_solution_stays_off_leaderboard(self):
         self.solution()
@@ -386,23 +399,26 @@ Last line
         self.assertNotIn('temperature 0.45', task)
         rows = re.findall(r'<tr>(.*?)</tr>', panel.split('<tbody>')[1], re.S)
         self.assertEqual(len(rows), 4)
-        for row, name, scores in zip(rows, ['Reference solution', 'GPT-6.3 Astra', 'Gemini 4 Neon', 'Glimmer 1.5 baseline'],
+        for row, name, scores in zip(rows, ['Solution #001', 'Solution #003', 'Solution #002', 'Glimmer 1.5 baseline'],
                                      [['15','4','31'], ['4','4','42'], ['0','0','50'], ['—']*3]):
             self.assertIn(name, row)
             self.assertEqual(re.findall(r'<td class="score[^"]*">([^<]+)</td>',row), scores)
+        self.assertIn('100% <span>/</span> 98.90%', rows[1])
+        self.assertIn('100% <span>/</span> 98.85%', rows[2])
         self.assertIn('100% <span>/</span> 100%',rows[-1])
         self.assertIn('earlier 0/0/50 result predates this protocol',panel)
 
     def test_pilot_urls_records_and_author_credit(self):
         base = self.preview / 'tasks/games/checkers'
         html = (base/'index.html').read_text()
-        for slug, number, name, score in [
-                ('human-baseline','001','Reference solution','15 / 4 / 31'),
-                ('gemini-4-neon','002','Gemini 4 Neon','0 / 0 / 50'),
-                ('gpt-6-3-astra','003','GPT-6.3 Astra','4 / 4 / 42')]:
+        for slug, number, credit, score in [
+                ('human-baseline','001','Non-autonomous','15 / 4 / 31'),
+                ('gemini-4-neon','002','Recipe by Gemini 4 Neon','0 / 0 / 50'),
+                ('gpt-6-3-astra','003','Recipe by GPT-6.3 Astra','4 / 4 / 42')]:
             detail = (base/f'solutions/{slug}.html').read_text()
-            self.assertIn(f'Solution #{number}', detail)
-            self.assertIn(f'<h1>{name}</h1>', detail)
+            self.assertIn(f'<h1>Solution #{number}</h1>', detail)
+            self.assertIn(credit, html.split('</table>')[0])
+            self.assertIn(credit, html.split('id="solutions"')[1])
             self.assertIn(score, detail)
             self.assertIn('by PostPostTrainBench',detail)
             self.assertIn('Leaderboard · W / D / L',detail)

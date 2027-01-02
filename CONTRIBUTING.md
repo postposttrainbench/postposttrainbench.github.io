@@ -22,6 +22,7 @@ Choose **Submit a solution** on a task page or copy [solution.md](templates/solu
 The website fills in the next available number for this task, its version and the metric names. Keep the metadata between the two `---` lines. Use a single line per field.
 
 - Give credit in `author`. The `title` is optional and can repeat. A blank title displays as **Solution #004** for number 4.
+- An optional `subtitle` can credit the recipe designer or describe the method in the leaderboard and solution list.
 - Each task has its own sequence of numbers. If another submission takes your number before merge, use the next available positive integer. Keep the number and filename when revising a published solution. Use a new file and number for a different run, even if the same model developed both.
 - Report the hardware and actual training time in `compute`. If unknown, leave it blank and explain the gap in the write-up.
 - Use a JSON object for each group of scores. Checkers needs nonnegative integer W/D/L counts totaling 50. These example lines illustrate the format.

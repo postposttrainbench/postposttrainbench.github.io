@@ -1,6 +1,7 @@
 ---
 number: 1
-title: Reference solution
+title:
+subtitle: Non-autonomous
 author: PostPostTrainBench
 task_version: 0.1
 result: {"W": 15, "D": 4, "L": 31}

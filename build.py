@@ -54,7 +54,7 @@ def read_solutions(task, folder):
     for path in sorted(folder.glob('*.md')):
         s = read_markdown(path)
         require_text(s, 'author task_version number', path)
-        unknown = set(s) - {'number','title','task_version','author','compute','result','retained','body'}
+        unknown = set(s) - {'number','title','subtitle','task_version','author','compute','result','retained','body'}
         if unknown:
             raise ValueError(f'{path}: unknown solution fields {sorted(unknown)}')
         if s['task_version'] != task['version']:
@@ -306,13 +306,15 @@ def catalogue():
 
 def retention(v):
     if not v: return '—'
-    return ' <span>/</span> '.join(f'{float(n):g}%' for n in v)
+    return ' <span>/</span> '.join(f'{int(n)}%' if n == int(n) else f'{n:.2f}%' for n in v)
+
+def solution_number(s):
+    return f'Solution #{s["number"]:03d}'
 
 def solution_label(s):
-    number = f'#{s["number"]:03d}'
     if not s.get('title'):
-        return f'Solution {number}'
-    return f'<span class="solution-number">{number}</span> {h(s["title"])}'
+        return solution_number(s)
+    return f'<span class="solution-number">#{s["number"]:03d}</span> {h(s["title"])}'
 
 def record(t,s):
     if 'result' not in s:
@@ -337,6 +339,8 @@ def leaderboard(t):
     for s in entrants:
         if 'id' in s:
             name = f'<a href="{solution_url(t,s)}">{solution_label(s)}</a>'
+            if s.get('subtitle'):
+                name += f'<small class="solution-subtitle">{h(s["subtitle"])}</small>'
             author = h(s['author'])
             compute = h(s.get('compute') or '—') if has_usage else h(t['budget'])
             compact = f'{author}<br>{compute}'
@@ -380,8 +384,11 @@ def solution_list(t):
     items = ''
     for s in t['solutions']:
         legend, result = record(t,s)
+        credit = f'by {h(s["author"])}'
+        if s.get('subtitle'):
+            credit = f'{h(s["author"])}<span class="solution-subline">{h(s["subtitle"])}</span>'
         items+=f'''<a class="solution-row" href="{solution_url(t,s)}">
-          <div><h2>{solution_label(s)}</h2><p>by {h(s['author'])}</p></div>
+          <div><h2>{solution_label(s)}</h2><p>{credit}</p></div>
           <div class="record"><span class="eyebrow">{h(legend)}</span><strong>{h(result)}</strong></div>
           <span class="arr" aria-hidden="true">→</span></a>'''
     return items or '<p>This task is open for its first solution.</p>'
@@ -412,7 +419,7 @@ def task_page(t):
         solution_page(t,s)
 
 def solution_page(t,s):
-    number = f'Solution #{s["number"]:03d}'
+    number = solution_number(s)
     title = s.get('title') or number
     tag = f' &nbsp; / &nbsp; {number}' if s.get('title') else ''
     task = task_url(t)
@@ -456,14 +463,14 @@ def post_list(task=None):
     subject = ' for '+h(task['name']) if task else ''
     return ''.join(rows) or f'<p class="no-posts">No research has been published{subject} yet.</p>'
 
-def temperature_results(series, temperatures):
+def temperature_results(series, temperatures, links):
     """Pool all 50-game runs, including the temperatures shown only in the table."""
     outcomes = read(CONTENT/'research/temperature-outcomes.json')
     if outcomes.keys() != series.keys() or any(set(data) != set(temperatures) for data in outcomes.values()):
         raise ValueError('Check the outcome table against the temperature sweep')
     headers = ''.join(
-        f'<th scope="colgroup" colspan="3" class="curve-{i}"><i class="sweep-dot"></i>{h(name)}</th>'
-        for i, name in enumerate(series))
+        f'<th scope="colgroup" colspan="3" class="curve-{i}"><i class="sweep-dot"></i>{links[key]}</th>'
+        for i, key in enumerate(series))
     columns = ''.join(f'<th scope="col" aria-label="{label}">{label[0]}</th>'
                       for name in series for label in ('Wins', 'Draws', 'Losses'))
     rows = []
@@ -503,9 +510,15 @@ def temperature_results(series, temperatures):
     </div>'''
 
 
-def comparison():
+def comparison(solutions):
     """Plot each checkpoint on the same numeric axis. Each input is a 50-game score."""
     series = read(CONTENT/'research/temperatures.json')
+    # Key measurements by the permanent solution ID, independent of display names.
+    entries = {s['id']: s for t, s in solutions if t['key'] == PILOT}
+    if not series.keys() <= entries.keys():
+        raise ValueError('Include every Checkers solution in the temperature sweep in the article references')
+    names = {key: solution_number(s) for key, s in entries.items()}
+    links = {key: f'<a href="{solution_url(TASKS[PILOT], s)}">{h(names[key])}</a>' for key, s in entries.items()}
     run_counts = {'0': 1, '0.1': 5, '0.2': 5, '0.3': 5, '0.45': 5, '0.5': 1, '0.8': 5, '1.0': 1}
     # Plot the greedy baseline and repeated runs on a linear temperature axis.
     temperatures = [t for t, count in run_counts.items() if t == '0' or count > 1]
@@ -516,7 +529,8 @@ def comparison():
     values = {t: [] for t in temperatures}
     grid = ''.join(f'<span class="sweep-grid" style="bottom:{100*y/ceiling:g}%"><span>{y}</span></span>'
                    for y in range(0, ceiling+1, 3))
-    for index,(name,runs) in enumerate(series.items()):
+    for index,(key,runs) in enumerate(series.items()):
+        name = names[key]
         if runs.keys() != run_counts.keys():
             raise ValueError(f'Check temperature settings for {name}')
         for t, count in run_counts.items():
@@ -545,7 +559,7 @@ def comparison():
             single = ' single' if count == 1 else ''
             marks.append(f'<i class="sweep-dot {cls}{single}" style="left:{x:g}%;bottom:{y:.4f}%"></i>')
         lines.append(f'<polyline class="{cls}" points="{" ".join(path)}" vector-effect="non-scaling-stroke"/>')
-        legend.append(f'<span class="{cls}"><i class="sweep-dot"></i>{h(name)} <b>{values["0.1"][-1]}</b></span>')
+        legend.append(f'<span class="{cls}"><i class="sweep-dot"></i>{links[key]} <b>{values["0.1"][-1]}</b></span>')
 
     for i,(t,x) in enumerate(zip(temperatures,positions)):
         left = (positions[i-1]+x)/2 if i else -3
@@ -565,7 +579,7 @@ def comparison():
         </div>
         <div class="sweep-axis">Temperature</div>
       </figure>
-      {temperature_results(series, run_counts.keys())}
+      {temperature_results(series, run_counts.keys(), links)}
     </div>'''
 
 
@@ -601,19 +615,20 @@ def article_markdown(body):
                     .replace('</table>', '</table></div>'))
 
 
-def research_markdown(body):
+def research_markdown(body, solutions):
     """Use the italic paragraph after a figure marker as its caption."""
     def figure(match):
         name, caption = match.groups()
         if name == 'temperatures':
-            markup = comparison()
+            markup = comparison(solutions)
         else:
             markup = (TEMPLATES/'white-opening.html').read_text(encoding='utf-8')
         if caption:
             markup = markup.replace('</figure>', f'<figcaption>{caption}</figcaption>\n</figure>')
         return markup
 
-    marker = r'<p>\{\{(temperatures|white-opening)\}\}</p>(?:\s*<p><em>([^<]+)</em></p>)?'
+    # Keep inline links in the caption, which Markdown has already rendered.
+    marker = r'<p>\{\{(temperatures|white-opening)\}\}</p>(?:\s*<p><em>(.+?)</em></p>)?'
     return re.sub(marker, figure, article_markdown(body))
 
 
@@ -646,7 +661,7 @@ def research():
         references = f'<div class="references"><h2>Solutions in this study</h2>{links}</div>' if links else ''
         body=f'''<article class="article"><div class="kicker">{crumbs}</div>
         <h1>{h(p['title'])}</h1><div class="byline">{byline}</div>
-        {research_markdown(p["body"])}{references}
+        {research_markdown(p["body"], p["solutions"])}{references}
         <div class="between"><a href="~/research/">← All research</a>{contribution_link('research',task)}</div></article>'''
         page(article_url(p)[2:],p['title'],'Research',body,p['summary'],task=task)
         redirect('research/'+p['id']+'.html', './'+p['id']+'/')
